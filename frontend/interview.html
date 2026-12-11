@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 模拟面试 - 面试中</title>
+  <link rel="stylesheet" href="css/style.css">
+  <!--
+    T-C-01 阶段说明：
+    本页是静态骨架，对话气泡、进度、计时均为占位。
+    T-C-03 会接入：读取 URL 里的 ?sid=、调 getQuestion 渲染第一题、
+    提交答案后按 next 分支处理（follow_up / next_question / finish）、
+    Ctrl+Enter 发送、防重复提交、计时器与结束确认。
+    现在页面不加载任何 js，双击即可打开。
+  -->
+</head>
+<body class="interview-body">
+
+  <!-- ---------------- 顶栏：岗位 / 进度 / 计时 / 结束 ---------------- -->
+  <header class="interview-header">
+    <div class="meta">
+      <span class="position-name" id="positionName">Java 后端开发</span>
+      <span class="progress-text" id="progressText">第 1 题 / 共 8 题</span>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill" style="width:12.5%"></div>
+      </div>
+    </div>
+    <div class="tools">
+      <span class="timer" id="timer">已用时 00:00</span>
+      <button class="btn btn-ghost" type="button" id="endBtn">结束面试</button>
+    </div>
+  </header>
+
+  <!-- ---------------- 对话区 ---------------- -->
+  <main class="chat-area" id="chatArea">
+
+    <!-- 面试官：题目气泡（左侧灰白底） -->
+    <div class="chat-row is-interviewer">
+      <div class="bubble">
+        <span class="bubble-label">面试官</span>
+        <p class="bubble-text">HashMap 与 ConcurrentHashMap 的区别？</p>
+      </div>
+    </div>
+
+    <!-- 学生：回答气泡（右侧蓝底白字） -->
+    <div class="chat-row is-student">
+      <div class="bubble">
+        <span class="bubble-label">我</span>
+        <p class="bubble-text">ConcurrentHashMap 是线程安全的，内部通过 CAS 和 synchronized 保证并发安全，1.8 之后取消了分段锁。</p>
+      </div>
+    </div>
+
+    <!-- 面试官：追问气泡（同题追问，题目位置不变，只把 round 加一） -->
+    <div class="chat-row is-interviewer">
+      <div class="bubble">
+        <span class="bubble-label">面试官 · 第 2 轮追问</span>
+        <p class="bubble-text">那 ConcurrentHashMap 是怎么保证扩容线程安全的？</p>
+      </div>
+    </div>
+
+    <!--
+      思考动画占位示例：真实逻辑在 T-C-03，
+      发送后把这条插进对话区，收到响应再移除。
+      <div class="chat-row is-interviewer">
+        <div class="bubble"><span class="thinking"><span></span><span></span><span></span></span></div>
+      </div>
+    -->
+
+  </main>
+
+  <!-- ---------------- 作答区 ---------------- -->
+  <footer class="answer-bar" id="answerBar">
+    <div class="inner">
+      <textarea id="answerInput" rows="2" placeholder="输入你的回答…（Ctrl + Enter 发送）"></textarea>
+      <div class="answer-actions">
+        <!-- 麦克风按钮：T-C-04 接入录音，现在先禁用并说明 -->
+        <button class="btn btn-icon" type="button" id="micBtn" disabled
+                title="语音作答将在 T-C-04 接入">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"></path>
+            <path d="M19 11a7 7 0 0 1-14 0"></path>
+            <path d="M12 18v3"></path>
+          </svg>
+        </button>
+        <button class="btn btn-primary" type="button" id="sendBtn">发送</button>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>

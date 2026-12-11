@@ -1,0 +1,192 @@
+/* ============================================================
+   api.js —— 全站唯一的网络出口
+   ------------------------------------------------------------
+   规矩：页面里任何地方都不许直接写 fetch，
+        所有请求必须从这里出去。联调时只改下面两个常量。
+
+   字段与 AGENTS.md 第 2 节逐条对应，不许自行改名。
+
+   挂载方式：window.API（不使用 ES Module，理由见 mock.js 顶部说明）
+   ============================================================ */
+
+window.API = (function () {
+  "use strict";
+
+  /* ============================================================
+     ① 两个开关 —— 联调时只改这里
+     ============================================================ */
+
+  /* 后端基础地址。方案 P(Python/FastAPI) 用 8000；方案 J(Java/Spring) 改成 http://localhost:8080 */
+  var API_BASE = "http://127.0.0.1:8000";
+
+  /* true = 用假数据（后端没上线的前 3 天）；false = 打真实后端 */
+  var USE_MOCK = true;
+
+  /* 假数据也加一点延迟，好让"思考中"的加载态看得见 */
+  var MOCK_DELAY = 600;
+
+  /* ============================================================
+     ② 统一错误处理
+     ------------------------------------------------------------
+     契约：失败时 HTTP 4xx/5xx + { "error": { "code": "...", "message": "..." } }
+     拿不到 message 就退回默认中文文案，绝不把堆栈抛给用户。
+     ============================================================ */
+
+  function buildError(status, payload) {
+    var message = "请求失败（" + status + "），请稍后重试";
+    var code = "UNKNOWN";
+
+    if (payload && payload.error) {
+      if (payload.error.message) { message = payload.error.message; }
+      if (payload.error.code) { code = payload.error.code; }
+    }
+
+    var err = new Error(message);
+    err.code = code;
+    err.status = status;
+    return err;
+  }
+
+  /* 基础请求：负责拼地址、校状态码、解析 JSON */
+  function request(path, options) {
+    var opts = options || {};
+    return fetch(API_BASE + path, opts).then(function (res) {
+      return res.json().catch(function () {
+        /* 后端返回了非 JSON（例如网关报错页），给一个兜底对象 */
+        return null;
+      }).then(function (payload) {
+        if (!res.ok) {
+          throw buildError(res.status, payload);
+        }
+        return payload;
+      });
+    }, function () {
+      /* 连 catch 都没走到，说明网络层就断了（后端没启动 / 端口不对 / 被墙） */
+      var err = new Error("无法连接后端服务，请确认服务已启动");
+      err.code = "NETWORK_ERROR";
+      err.status = 0;
+      throw err;
+    });
+  }
+
+  /* 假数据延迟包装 */
+  function withMock(factory) {
+    return new Promise(function (resolve) {
+      setTimeout(function () { resolve(factory()); }, MOCK_DELAY);
+    });
+  }
+
+  /* ============================================================
+     ③ 七个业务接口 + 一个语音接口
+     ============================================================ */
+
+  /* ① 健康检查：顶部状态条用 */
+  function getPing() {
+    if (USE_MOCK) {
+      return withMock(function () {
+        return { msg: "pong", llm_ok: true, version: "0.1.0" };
+      });
+    }
+    return request("/api/ping", { method: "GET" });
+  }
+
+  /* ② 岗位列表 */
+  function getPositions() {
+    if (USE_MOCK) {
+      return withMock(function () { return window.Mock.MOCK_POSITIONS; });
+    }
+    return request("/api/positions", { method: "GET" });
+  }
+
+  /* ③ 创建面试会话 */
+  function createSession(positionId) {
+    if (USE_MOCK) {
+      return withMock(function () {
+        return {
+          session_id: "mock-session-001",
+          position_id: positionId,
+          total_questions: 8
+        };
+      });
+    }
+    return request("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ position_id: positionId })
+    });
+  }
+
+  /* ④ 取当前题（幂等，刷新不跳题） */
+  function getQuestion(sessionId) {
+    if (USE_MOCK) {
+      return withMock(function () { return window.Mock.MOCK_QUESTION; });
+    }
+    return request("/api/session/" + encodeURIComponent(sessionId) + "/question", {
+      method: "GET"
+    });
+  }
+
+  /* ⑤ 提交答案：返回 feedback / next / follow_up_text / question */
+  function submitAnswer(sessionId, qid, answerText) {
+    if (USE_MOCK) {
+      return withMock(function () { return window.Mock.nextAnswerResult(); });
+    }
+    return request("/api/session/" + encodeURIComponent(sessionId) + "/answer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ qid: qid, answer_text: answerText })
+    });
+  }
+
+  /* ⑥ 结束面试并生成报告（后端可能耗时 5~15 秒） */
+  function finishInterview(sessionId) {
+    if (USE_MOCK) {
+      /* Mock 模式下多等一会儿，模拟真实生成报告的体感 */
+      return new Promise(function (resolve) {
+        setTimeout(function () { resolve(window.Mock.MOCK_REPORT); }, 1200);
+      });
+    }
+    return request("/api/session/" + encodeURIComponent(sessionId) + "/finish", {
+      method: "POST"
+    });
+  }
+
+  /* ⑦ 取报告（幂等，重复调用不重复扣费） */
+  function getReport(sessionId) {
+    if (USE_MOCK) {
+      return withMock(function () { return window.Mock.MOCK_REPORT; });
+    }
+    return request("/api/session/" + encodeURIComponent(sessionId) + "/report", {
+      method: "GET"
+    });
+  }
+
+  /* ⑧ 语音转文字：multipart/form-data，字段名必须叫 audio */
+  function uploadAudio(blob) {
+    if (USE_MOCK) {
+      return withMock(function () {
+        return { text: "这是语音识别返回的示例文字，你可以直接修改。", duration_ms: 4200 };
+      });
+    }
+    var form = new FormData();
+    form.append("audio", blob, "answer.webm");
+    return request("/api/asr", { method: "POST", body: form });
+  }
+
+  /* ============================================================
+     ④ 对外暴露
+     ============================================================ */
+
+  return {
+    API_BASE: API_BASE,
+    USE_MOCK: USE_MOCK,
+    getPing: getPing,
+    getPositions: getPositions,
+    createSession: createSession,
+    getQuestion: getQuestion,
+    submitAnswer: submitAnswer,
+    finishInterview: finishInterview,
+    getReport: getReport,
+    uploadAudio: uploadAudio
+  };
+})();
