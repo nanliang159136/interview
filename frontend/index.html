@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 模拟面试 - 首页</title>
+  <link rel="stylesheet" href="css/style.css">
+  <!--
+    T-C-01 阶段说明：
+    本页目前是静态骨架，内容为占位。
+    T-C-02 会改成：进来先调 API.getPing() 显示服务状态，
+    再调 API.getPositions() 动态渲染岗位卡，点按钮创建会话后跳转。
+    现在页面不加载任何 js，双击即可打开，不会报错。
+  -->
+</head>
+<body>
+
+  <!-- ---------------- 顶部栏 ---------------- -->
+  <header class="app-header">
+    <div class="inner">
+      <div class="brand">
+        AI 模拟面试
+        <span class="brand-tag">大学生面试能力训练</span>
+      </div>
+      <!-- 服务状态条：T-C-02 接入 getPing() 后按 llm_ok 切换 is-ok / is-warn / is-error -->
+      <div class="status-bar" id="statusBar">
+        <span class="dot"></span>
+        <span id="statusText">正在检查服务…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ---------------- 标题区 ---------------- -->
+    <section class="hero">
+      <h1>选一个岗位，开始模拟面试</h1>
+      <p>AI 会根据你的回答判断是否追问，结束后生成四维能力评分报告。</p>
+    </section>
+
+    <!-- ---------------- 岗位卡（T-C-02 改为由接口渲染） ---------------- -->
+    <section class="position-grid" id="positionGrid">
+
+      <!-- 岗位一：Java 后端开发 -->
+      <article class="position-card" data-position-id="java-backend">
+        <h2>Java 后端开发</h2>
+        <p class="desc">面向校招 Java 后端岗位的模拟面试，覆盖集合、并发、JVM 与常用框架。</p>
+        <ul class="focus-list">
+          <li>Java 基础</li>
+          <li>并发与线程池</li>
+          <li>JVM</li>
+          <li>Spring</li>
+          <li>MySQL</li>
+          <li>Redis</li>
+          <li>系统设计</li>
+        </ul>
+        <button class="btn btn-primary" type="button">开始模拟面试</button>
+      </article>
+
+      <!-- 岗位二：Web 前端开发 -->
+      <article class="position-card" data-position-id="web-frontend">
+        <h2>Web 前端开发</h2>
+        <p class="desc">面向校招 Web 前端岗位的模拟面试，覆盖语言核心、浏览器原理与工程化。</p>
+        <ul class="focus-list">
+          <li>HTML/CSS</li>
+          <li>JavaScript 核心</li>
+          <li>浏览器渲染</li>
+          <li>网络与缓存</li>
+          <li>框架原理</li>
+          <li>工程化</li>
+        </ul>
+        <button class="btn btn-primary" type="button">开始模拟面试</button>
+      </article>
+
+    </section>
+
+    <!-- 空态：接口返回 positions 为空数组时显示（T-C-02 接管） -->
+    <p class="empty-tip" id="emptyTip" hidden>暂无可用岗位，请联系管理员</p>
+
+  </main>
+
+  <footer class="app-footer">AI 模拟面试系统 · v0.1.0</footer>
+
+</body>
+</html>

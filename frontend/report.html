@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 模拟面试 - 评分报告</title>
+  <link rel="stylesheet" href="css/style.css">
+  <!--
+    T-C-01 阶段说明：
+    本页是静态骨架，数据为占位示例。
+    T-C-05 会接入：getReport(sid) 拉真实数据、ECharts 画雷达图
+    （CDN 加载失败时降级成本页已摆好的 CSS 条形图）、
+    分数滚动动画、问答回顾折叠、空态与打印样式。
+    现在页面不加载任何 js，双击即可打开。
+  -->
+</head>
+<body>
+
+  <header class="app-header">
+    <div class="inner">
+      <div class="brand">
+        AI 模拟面试
+        <span class="brand-tag">评分报告</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container report-page">
+
+    <!-- ---------------- 顶部总览 ---------------- -->
+    <section class="report-summary">
+      <div class="info">
+        <h1>Java 后端开发</h1>
+        <p class="meta-line">用时 10 分 20 秒 · 作答 7 / 8 题</p>
+      </div>
+      <div class="score-box">
+        <div class="score-num">3.5<small>/ 5.0</small></div>
+        <p class="score-note">基础扎实，深度还有提升空间</p>
+      </div>
+    </section>
+
+    <!-- ---------------- 四维评分 ---------------- -->
+    <section class="panel">
+      <h2>四维能力评估</h2>
+      <div class="dim-list">
+
+        <div class="dim-item">
+          <div class="dim-head">
+            <span>内容正确性</span>
+            <span class="dim-val">3.5</span>
+          </div>
+          <div class="dim-track"><div class="dim-fill" style="width:70%"></div></div>
+          <p class="dim-comment">主要概念基本准确，个别细节有偏差。</p>
+        </div>
+
+        <div class="dim-item">
+          <div class="dim-head">
+            <span>知识深度</span>
+            <span class="dim-val">3.0</span>
+          </div>
+          <div class="dim-track"><div class="dim-fill" style="width:60%"></div></div>
+          <p class="dim-comment">停在结论层面，缺少机制和取舍的展开。</p>
+        </div>
+
+        <div class="dim-item">
+          <div class="dim-head">
+            <span>逻辑严谨性</span>
+            <span class="dim-val">4.0</span>
+          </div>
+          <div class="dim-track"><div class="dim-fill" style="width:80%"></div></div>
+          <p class="dim-comment">表达有条理，因果关系讲得清楚。</p>
+        </div>
+
+        <div class="dim-item">
+          <div class="dim-head">
+            <span>岗位匹配度</span>
+            <span class="dim-val">3.5</span>
+          </div>
+          <div class="dim-track"><div class="dim-fill" style="width:70%"></div></div>
+          <p class="dim-comment">核心考点覆盖到，工程实践例子偏少。</p>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ---------------- 亮点 / 不足 / 建议 ---------------- -->
+    <section class="card-list">
+
+      <div class="info-card is-good">
+        <h3><span class="mark"></span>亮点</h3>
+        <ul>
+          <li>回答缓存穿透时主动提到布隆过滤器，思路清晰</li>
+          <li>讲线程池参数时能结合实际项目举例</li>
+        </ul>
+      </div>
+
+      <div class="info-card is-weak">
+        <h3><span class="mark"></span>不足</h3>
+        <ul>
+          <li>对 ThreadLocal 的内存泄漏风险没有展开</li>
+          <li>JVM 调优缺少具体参数与实测数据</li>
+        </ul>
+      </div>
+
+      <div class="info-card is-tip">
+        <h3><span class="mark"></span>建议</h3>
+        <ul>
+          <li>整理一份 JVM 调优的实战案例，用参数说明前后差异</li>
+          <li>把并发容器的演进过程串成一条线</li>
+        </ul>
+      </div>
+
+    </section>
+
+    <!-- ---------------- 参考来源（空则不显示） ---------------- -->
+    <section class="panel">
+      <h2>参考来源</h2>
+      <ul class="ref-list">
+        <li>
+          Redis 缓存设计
+          <span class="ref-file">knowledge_base/java-backend/redis_cache.md</span>
+        </li>
+        <li>
+          并发容器与线程安全
+          <span class="ref-file">knowledge_base/java-backend/concurrent_collection.md</span>
+        </li>
+      </ul>
+    </section>
+
+    <!-- ---------------- 问答回顾（可折叠） ---------------- -->
+    <section class="panel">
+      <h2>问答回顾</h2>
+
+      <details class="qa-item">
+        <summary>Q1 · HashMap 与 ConcurrentHashMap 的区别？</summary>
+        <div class="qa-body">
+          <p><strong>我的回答：</strong>ConcurrentHashMap 是线程安全的，内部通过 CAS 和 synchronized 保证并发安全。</p>
+          <p><strong>追问 1：</strong>那 ConcurrentHashMap 是怎么保证扩容线程安全的？</p>
+          <p><strong>追问 2：</strong>JDK 1.8 之后为什么放弃了分段锁？</p>
+        </div>
+      </details>
+
+      <details class="qa-item">
+        <summary>Q2 · 线程池的核心参数有哪些？</summary>
+        <div class="qa-body">
+          <p><strong>我的回答：</strong>核心线程数、最大线程数、空闲存活时间、任务队列、拒绝策略。</p>
+        </div>
+      </details>
+
+      <details class="qa-item">
+        <summary>Q8 · 如果让你设计一个短链接服务？（已放弃作答）</summary>
+        <div class="qa-body">
+          <p><strong>我的回答：</strong>不知道。</p>
+        </div>
+      </details>
+
+    </section>
+
+    <!-- ---------------- 底部操作 ---------------- -->
+    <div class="report-actions">
+      <button class="btn btn-ghost" type="button">再面一次</button>
+      <button class="btn btn-primary" type="button">导出报告</button>
+    </div>
+
+  </main>
+
+</body>
+</html>
