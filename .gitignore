@@ -9,6 +9,9 @@ logs/
 # ===================== 编译产物 =====================
 target/
 
+# 第三方可执行文件（ffmpeg 42MB，不进仓库；答辩机器上已就位 tools/ffmpeg.exe）
+tools/
+
 # Java 编译产物（GitHub 官方 Java 模板，保留）
 *.class
 *.jar
