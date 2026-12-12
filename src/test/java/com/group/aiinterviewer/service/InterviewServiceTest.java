@@ -2,6 +2,7 @@ package com.group.aiinterviewer.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.group.aiinterviewer.model.AnswerRecord;
@@ -120,6 +121,42 @@ class InterviewServiceTest {
 
         assertEquals(InterviewService.NEXT_QUESTION, decision.next());
         assertFalse(decision.abandoned());
+    }
+
+    @Test
+    @DisplayName("规则：回答太短但没说放弃 → 换题，且不记 abandoned")
+    void nextQuestionWhenAnswerTooShortButNotAbandoned() {
+        Session session = newSession();
+        Question question = javaBackendQuestions().get(0);
+
+        InterviewService.Decision decision = interviewService.decide(session, question, "线程安全", failingDecider());
+
+        assertEquals(InterviewService.NEXT_QUESTION, decision.next());
+        assertFalse(decision.abandoned());
+        assertFalse(session.getAnswers().get(0).isAbandoned());
+        assertFalse(session.getAnswers().get(0).getFeedback().isBlank());
+    }
+
+    @Test
+    @DisplayName("规则：同一道题的追问轮次不消耗题数配额")
+    void followUpRoundsDoNotConsumeQuestionQuota() {
+        Session session = newSession();
+        Question question = javaBackendQuestions().get(0);
+
+        // 同一道题已经答了 7 轮（1 次首答 + 若干追问），加上本次共 8 次作答，
+        // 但「不同的题」只有 1 道 —— 按旧口径会被判成答满 8 题直接结束，这是 bug
+        for (int i = 0; i < 7; i++) {
+            session.getAnswers().add(
+                    new AnswerRecord(question.id(), question.question(), "同一道题的一次作答内容", i + 1));
+        }
+        // 这道题的追问轮次已经用满，本次作答必然走到「追问上限」规则分支（不调模型）
+        session.setFollowUpCount(2);
+
+        InterviewService.Decision decision = interviewService.decide(
+                session, question, "这是一段足够长的回答，把原理和边界条件都讲到了", failingDecider());
+
+        assertNotEquals(InterviewService.NEXT_FINISH, decision.next());
+        assertEquals(InterviewService.NEXT_QUESTION, decision.next());
     }
 
     @Test
