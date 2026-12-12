@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,10 +61,26 @@ public class InterviewService {
     /** 同一道题最多追问 2 次（契约规定）。 */
     private static final int MAX_FOLLOW_UP_COUNT = 2;
 
-    /** 回答短于这个字数（trim 后）视为没答上来。 */
+    /**
+     * 同一道题最多几轮作答（首次作答 + 追问轮次）。
+     *
+     * <p>用来给「总作答次数」封顶：正常情况下面试按「答够 8 道不同的题」结束，
+     * 但如果学生每道题都被追问到上限，8 道题最多会产生 24 次作答。
+     * 没有这个兜底，理论上限就是无限（模型一直追问就停不下来）。</p>
+     */
+    private static final int MAX_ROUNDS_PER_QUESTION = 1 + MAX_FOLLOW_UP_COUNT;
+
+    /**
+     * 回答短于这个字数（trim 后）视为「过于简短」。
+     *
+     * <p><b>注意它已经不再等同于「放弃作答」</b>：早先的实现把这个条件当成放弃，
+     * 结果学生只打了四个字（比如「线程安全」）就被记成 abandoned，报告直接变成 partial，
+     * 而且题目被悄悄换掉、连一句点评都没有 —— 实测这个体验非常糟。
+     * 现在的处理是：短答案只是「不追问、直接换题」，不记 abandoned。</p>
+     */
     private static final int MIN_ANSWER_LENGTH = 10;
 
-    /** 命中这些词就认为学生放弃作答（和"少于 10 字"是<b>或</b>关系）。 */
+    /** 命中这些词就认为学生放弃作答（这才是真正的 abandoned）。 */
     private static final List<String> ABANDON_KEYWORDS =
             List.of("不知道", "不会", "没做过", "忘了", "跳过");
 
@@ -256,8 +273,9 @@ public class InterviewService {
 
             // 每次状态变更后立刻落盘（内存 + 磁盘双写，重启不丢）
             sessionStore.save(session);
-            log.info("会话 {} 作答完成 qid={} 决策={} 追问次数={} 已答轮次={}",
-                    sessionId, qid, decision.next(), session.getFollowUpCount(), session.getAnswers().size());
+            log.info("会话 {} 作答完成 qid={} 决策={} 追问次数={} 已答 {} 道不同题 / 共 {} 次作答",
+                    sessionId, qid, decision.next(), session.getFollowUpCount(),
+                    answeredQuestionCount(session), session.getAnswers().size());
             return result;
         }
     }
@@ -327,19 +345,23 @@ public class InterviewService {
     /**
      * 决策：这次作答之后应该追问、换题还是结束？
      *
-     * <p><b>判断顺序是刻意设计的，和任务卡伪代码有一处有意调整，理由如下：</b></p>
+     * <p><b>判断顺序是刻意设计的，理由如下：</b></p>
      * <pre>
      * 1. 先把这次作答记账（answer / round / feedback / abandoned 由后续步骤回填）
-     * 2. 答满 totalQuestions → finish           ← 必须最先判
-     * 3. 放弃作答 → next_question（不调模型）
-     * 4. 追问次数到上限 → next_question（不调模型）
-     * 5. 交给模型判断
+     * 2. 答够 totalQuestions 道「不同题」→ finish   ← 必须最先判
+     * 3. 命中放弃关键词 → next_question + abandoned（不调模型）
+     * 4. 回答过于简短 → next_question（不调模型，但不算放弃）
+     * 5. 本题追问次数到上限 → next_question（不调模型）
+     * 6. 交给模型判断
      * </pre>
      *
-     * <p>为什么"答满"要排在"放弃"前面：如果照伪代码把放弃排在前面，
-     * 学生答第 8 题时说了句"不知道"，就会返回 next_question，
-     * 可是题池已经空、没有第 9 题了，前端会拿到一道重复题，看起来像卡死。
-     * 所以"答满即终止"必须最先判。</p>
+     * <p>为什么「答够题数」要排在最前面：如果先判放弃，学生答最后一道题时说了句「不知道」，
+     * 就会返回 next_question，可是题池已经没题了，前端会拿到一道重复题，看起来像卡死。
+     * 所以「答够即终止」必须最先判。</p>
+     *
+     * <p>为什么第 4 步不记 abandoned：短答案和「放弃」是两回事。学生只打了四个字
+     * （比如「线程安全」）说明表达能力不足，不代表他不会；把它记成 abandoned 会让
+     * 整场报告退化成 partial，而且题目被静默换掉、没有一句点评，体验很糟。</p>
      *
      * @param session    会话（本方法会往里追加一条 AnswerRecord）
      * @param question   正在作答的题目
@@ -353,29 +375,48 @@ public class InterviewService {
                 question.id(), question.question(), answerText, 1 + session.getFollowUpCount());
         session.getAnswers().add(record);
 
-        // —— 步骤 2：题目答满 → 结束面试
-        if (session.getAnswers().size() >= totalQuestions) {
-            log.info("规则命中：finished，跳过模型");
-            record.setFeedback("本次面试的题目已经全部作答完毕，正在为你生成报告。");
+        // —— 步骤 2：答够 totalQuestions 道「不同的题」→ 结束面试
+        // 口径是「不同题目数」而不是「作答次数」：追问属于同一道题的深挖，
+        // 不该消耗题数配额。早先按作答次数判，实测一场 8 题只在 3 道题里打转
+        // （每道题追问满 2 次就吃掉 3 格），报告还会出现「answered 3/8 但 status=done」的矛盾。
+        int distinctAnswered = answeredQuestionCount(session);
+        boolean reachedRoundLimit = session.getAnswers().size() >= totalQuestions * MAX_ROUNDS_PER_QUESTION;
+        if (distinctAnswered >= totalQuestions || reachedRoundLimit) {
+            log.info("规则命中：finished，跳过模型（已答 {} 道不同题 / 共 {} 次作答）",
+                    distinctAnswered, session.getAnswers().size());
+            // 最后一次作答同样是学生认真答的，不能一句评价都不给就说"全部答完了"，
+            // 至少要让对方知道这次回答已被记录（详细的评价在报告里）。
+            record.setFeedback("好，最后这道题我也记下了。现在为你生成完整报告。");
             return new Decision(NEXT_FINISH, false, record.getFeedback(), null);
         }
 
-        // —— 步骤 3：放弃作答（字数太少 或 命中关键词，二者是"或"关系）
-        if (isAbandonedAnswer(answerText)) {
+        // —— 步骤 3：明确表示放弃（命中「不知道/不会/没做过/忘了/跳过」）
+        if (hitAbandonKeyword(answerText)) {
             log.info("规则命中：abandon，跳过模型");
             record.setAbandoned(true);
             record.setFeedback("看到这道题你没有展开，我们换一道继续。");
             return new Decision(NEXT_QUESTION, true, record.getFeedback(), null);
         }
 
-        // —— 步骤 4：这道题的追问次数已经到上限
-        if (session.getFollowUpCount() >= MAX_FOLLOW_UP_COUNT) {
-            log.info("规则命中：follow_up_limit，跳过模型");
-            record.setFeedback("这个问题我们聊得比较充分了，进入下一题。");
+        // —— 步骤 4：回答过于简短 → 不追问，但也不算放弃
+        // 为什么不追问：素材太少，模型只能问出「能展开说说吗」这类空话，白花一次调用。
+        // 为什么不记 abandoned：学生只是答得短，不是放弃。记成 abandoned 会让报告变成 partial，
+        // 而且题目被静默换掉、一句点评都没有 —— 这是实测反馈里最伤体验的一点。
+        if (isTooShort(answerText)) {
+            log.info("规则命中：too_short，跳过模型（{} 字）",
+                    answerText == null ? 0 : answerText.trim().length());
+            record.setFeedback("这个回答比较简短，我们先看下一题。感兴趣的话可以在报告里对照参考答案。");
             return new Decision(NEXT_QUESTION, false, record.getFeedback(), null);
         }
 
-        // —— 步骤 5：交给模型判断（任何异常都降级，绝不让异常冒泡出接口）
+        // —— 步骤 5：这道题的追问次数已经到上限
+        if (session.getFollowUpCount() >= MAX_FOLLOW_UP_COUNT) {
+            log.info("规则命中：follow_up_limit，跳过模型");
+            record.setFeedback("这道题我们先聊到这儿。你刚才说的我记下来了，报告里会有具体评价，我们看下一题。");
+            return new Decision(NEXT_QUESTION, false, record.getFeedback(), null);
+        }
+
+        // —— 步骤 6：交给模型判断（任何异常都降级，绝不让异常冒泡出接口）
         FollowUpDecision modelDecision;
         try {
             modelDecision = decider.decide(session, question, answerText);
@@ -399,18 +440,49 @@ public class InterviewService {
     }
 
     /**
-     * 判断是否"放弃作答"。
+     * 统计「已经答过多少道<b>不同的</b>题」（追问轮次不重复计数）。
      *
-     * <p>规则：去掉空白后少于 10 个字，<b>或者</b>包含"不知道/不会/没做过/忘了/跳过"任意一个。
-     * 两者是"或"关系 —— 学生打了 20 个字但里面写着"这个我完全不知道"，同样算放弃。</p>
+     * <p>这是结束面试的判定依据。为什么不用 {@code answers.size()}：
+     * 那道题追问两次就占了三格，8 题会被 3 道题吃完。</p>
+     *
+     * @param session 会话
+     * @return 不同题目数
+     */
+    private int answeredQuestionCount(Session session) {
+        Set<String> qids = new HashSet<>();
+        for (AnswerRecord record : session.getAnswers()) {
+            if (record.getQid() != null) {
+                qids.add(record.getQid());
+            }
+        }
+        return qids.size();
+    }
+
+    /**
+     * 回答是否过于简短（字数不足）。
+     *
+     * <p>只影响「要不要追问」，<b>不再等于放弃作答</b>。</p>
      *
      * @param answerText 作答文本
-     * @return true 表示放弃
+     * @return true 表示太短
      */
-    boolean isAbandonedAnswer(String answerText) {
+    boolean isTooShort(String answerText) {
         String trimmed = answerText == null ? "" : answerText.trim();
-        if (trimmed.length() < MIN_ANSWER_LENGTH) {
-            return true;
+        return trimmed.length() < MIN_ANSWER_LENGTH;
+    }
+
+    /**
+     * 回答里是否出现明确的放弃信号（「不知道/不会/没做过/忘了/跳过」）。
+     *
+     * <p>只有这个条件才把作答标记为 abandoned —— 报告的 partial 状态依赖它。</p>
+     *
+     * @param answerText 作答文本
+     * @return true 表示学生明确表示不会
+     */
+    boolean hitAbandonKeyword(String answerText) {
+        String trimmed = answerText == null ? "" : answerText.trim();
+        if (trimmed.isEmpty()) {
+            return false;
         }
         for (String keyword : ABANDON_KEYWORDS) {
             if (trimmed.contains(keyword)) {
@@ -535,6 +607,32 @@ public class InterviewService {
     // ==========================================================
 
     /**
+     * 收集「本题此前已经问过的追问」，塞进追问 prompt，让模型避开重复。
+     *
+     * <p>为什么需要它：早先 prompt 里只给了「追问次数」，模型每次看到的输入几乎一样，
+     * 于是第 2、3 轮经常给出<b>逐字相同</b>的追问 —— 实测出现过连续两次一模一样的问题，
+     * 学生体感就是「系统在复读」。把历史追问显式喂进去，并在 prompt 里写死「不许重复」，
+     * 才能压住这个行为。</p>
+     *
+     * @param session 会话
+     * @param qid     当前题目 id（只看这道题自己的追问历史）
+     * @return 用「；」拼接的历史追问；没有时给一句占位说明
+     */
+    private String previousFollowUps(Session session, String qid) {
+        List<String> asked = new ArrayList<>();
+        for (AnswerRecord record : session.getAnswers()) {
+            if (qid != null && qid.equals(record.getQid())) {
+                for (String followUp : record.getFollowUps()) {
+                    if (followUp != null && !followUp.isBlank()) {
+                        asked.add(followUp.trim());
+                    }
+                }
+            }
+        }
+        return asked.isEmpty() ? "（还没有追问过）" : String.join("；", asked);
+    }
+
+    /**
      * 调模型判断是否需要追问（decider 的生产实现）。
      *
      * @param session    会话（用来取岗位、追问次数）
@@ -547,6 +645,7 @@ public class InterviewService {
                 .replace("{{position}}", positionName(session.getPositionId()))
                 .replace("{{question}}", question.question())
                 .replace("{{follow_up_count}}", String.valueOf(session.getFollowUpCount()))
+                .replace("{{previous_follow_ups}}", previousFollowUps(session, question.id()))
                 .replace("{{answer}}", answerText);
 
         String raw;
@@ -876,8 +975,10 @@ public class InterviewService {
 
     /** Prompt 文件缺失时的兜底追问指令。 */
     private static final String DEFAULT_FOLLOW_UP_PROMPT =
-            "岗位：{{position}}\n当前题目：{{question}}\n已追问次数：{{follow_up_count}}\n学生回答：{{answer}}\n"
-            + "请只输出 JSON：{\"should_follow_up\":true,\"follow_up_text\":\"追问\",\"feedback\":\"点评\"}";
+            "岗位：{{position}}\n当前题目：{{question}}\n已追问次数：{{follow_up_count}}\n"
+            + "本题已问过的追问：{{previous_follow_ups}}\n学生回答：{{answer}}\n"
+            + "不要重复已问过的追问。请只输出 JSON："
+            + "{\"should_follow_up\":true,\"follow_up_text\":\"追问\",\"feedback\":\"点评\"}";
 
     // ==========================================================
     // 内部数据结构（响应体 / 决策结果）

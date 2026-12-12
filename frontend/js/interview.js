@@ -94,6 +94,14 @@
     var text = input.value.trim();
     if (!text) { input.focus(); return; }
 
+    /* 太短的回答直接拦在本地：发出去后端也不会追问，只会静默换题，
+       用户会以为「我还没说完就被跳过了」。这里给明确反馈，比默默换题友好得多。 */
+    if (text.length < 10) {
+      alert("再多说两句吧 —— 回答少于 10 个字，面试官没法判断你的水平。");
+      input.focus();
+      return;
+    }
+
     busy = true;
     sendBtn.disabled = true;
     sendBtn.textContent = "发送中…";
