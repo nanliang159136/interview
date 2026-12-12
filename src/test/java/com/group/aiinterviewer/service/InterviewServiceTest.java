@@ -50,7 +50,9 @@ class InterviewServiceTest {
         // 这个 LlmService 没配 Key，一旦被调用就会抛 LLM_UNAVAILABLE；
         // 规则分支的测试用"假决策器"顶替模型，所以它不会被真正调用。
         LlmService llmService = new LlmService("", "https://api.deepseek.com", "deepseek-chat");
-        interviewService = new InterviewService(questionBankService, sessionStore, positionService, llmService, 8);
+        ScoringService scoringService = new ScoringService(llmService, positionService, questionBankService, 8);
+        interviewService = new InterviewService(
+                questionBankService, sessionStore, positionService, llmService, scoringService, 8);
     }
 
     // ==========================================================

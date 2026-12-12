@@ -1,5 +1,6 @@
 package com.group.aiinterviewer.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 /**
@@ -11,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
  * @param title 片段标题（对应知识库 md 的 frontmatter title）
  * @param file  文件相对路径，例如 knowledge_base/java-backend/redis_cache.md
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 @JsonPropertyOrder({"title", "file"})
 public record Reference(String title, String file) {
 }

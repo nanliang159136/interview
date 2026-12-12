@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.group.aiinterviewer.common.ApiException;
 import com.group.aiinterviewer.model.AnswerRecord;
 import com.group.aiinterviewer.model.Question;
+import com.group.aiinterviewer.model.Report;
 import com.group.aiinterviewer.model.Session;
 import java.io.InputStream;
 import java.io.IOException;
@@ -83,6 +84,9 @@ public class InterviewService {
     private final PositionService positionService;
     private final LlmService llmService;
 
+    /** 评分报告服务（T-A-05）：生成四维评分 + 亮点/不足/建议，失败时降级为规则版 */
+    private final ScoringService scoringService;
+
     /** 一场面试总共几道题（契约里 total_questions 固定 8）。 */
     private final int totalQuestions;
 
@@ -105,16 +109,19 @@ public class InterviewService {
      * @param sessionStore        会话存储
      * @param positionService     岗位数据（取岗位名和 focus）
      * @param llmService          大模型出口
+     * @param scoringService      评分报告服务
      * @param totalQuestions      一场面试的题目总数，来自 app.total-questions，默认 8
      */
     public InterviewService(QuestionBankService questionBankService,
                             SessionStore sessionStore,
                             PositionService positionService,
                             LlmService llmService,
+                            ScoringService scoringService,
                             @Value("${app.total-questions:8}") int totalQuestions) {
         this.questionBankService = questionBankService;
         this.sessionStore = sessionStore;
         this.positionService = positionService;
+        this.scoringService = scoringService;
         this.llmService = llmService;
         this.totalQuestions = totalQuestions <= 0 ? 8 : totalQuestions;
 
@@ -237,6 +244,64 @@ public class InterviewService {
                     sessionId, qid, decision.next(), session.getFollowUpCount(), session.getAnswers().size());
             return result;
         }
+    }
+
+    // ==========================================================
+    // 对外接口 4：结束面试 + 取报告（幂等）
+    // ==========================================================
+
+    /**
+     * 结束面试并生成四维评分报告。
+     *
+     * <p><b>幂等</b>：{@code session.report != null} 就直接返回缓存，<b>绝不再调模型</b> ——
+     * 契约要求"重复调用不重复扣费"，这也是前端刷新报告页不会二次花钱的保证。</p>
+     *
+     * <p>允许"没答满 8 题就结束"（前端可以提前点结束）：按实际答过的题出报告，
+     * 一道没答时给 empty 报告（200，不是 500）。</p>
+     *
+     * @param sessionId 会话 id
+     * @return 报告
+     */
+    public Report finish(String sessionId) {
+        Session session = sessionStore.getOrThrow(sessionId);
+        synchronized (session) {
+            if (session.getReport() != null) {
+                log.info("会话 {} 已有报告，直接返回缓存（幂等，不再调用模型）", sessionId);
+                return session.getReport();
+            }
+            Report report = scoringService.generate(session);
+            // 缓存 + 标记结束 + 落盘，三件事一起做，避免"报告生成了但没存"
+            session.setReport(report);
+            session.setFinished(true);
+            sessionStore.save(session);
+            log.info("会话 {} 报告已生成并缓存 status={} answered={}",
+                    sessionId, report.status(), report.answeredCount());
+            return report;
+        }
+    }
+
+    /**
+     * 取报告（幂等）。
+     *
+     * <p>有缓存直接返回；没有缓存时<b>现场按 finish 的逻辑生成一次</b>。
+     * 为什么选"现场生成"而不是返回 409/404：前端如果直接刷新在报告页上（浏览器地址栏就是 /report），
+     * 返回 404 会让用户看到一片空白；而生成一次会立刻缓存，与 finish 的结果完全一致，
+     * 幂等性依然成立。副作用是这次 GET 会把会话标记为已结束（answered 之后再提交作答会返回 finish），
+     * 这个行为与"报告已出、面试已结束"的语义是一致的，不会造成状态矛盾。</p>
+     *
+     * @param sessionId 会话 id
+     * @return 报告
+     */
+    public Report getReport(String sessionId) {
+        Session session = sessionStore.getOrThrow(sessionId);
+        synchronized (session) {
+            if (session.getReport() != null) {
+                log.info("会话 {} 命中报告缓存（幂等，不再调用模型）", sessionId);
+                return session.getReport();
+            }
+        }
+        log.info("会话 {} 尚无报告，GET /report 触发现场生成（结果会缓存，后续不再调模型）", sessionId);
+        return finish(sessionId);
     }
 
     // ==========================================================

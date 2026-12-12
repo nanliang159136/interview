@@ -1,5 +1,6 @@
 package com.group.aiinterviewer.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.util.List;
@@ -37,6 +38,7 @@ import java.util.List;
  * @param qaHistory       问答记录（按题目聚合，一问一条）
  * @param status          done / partial / empty
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 @JsonPropertyOrder({
         "session_id", "position_id", "position_name", "duration_seconds",
         "answered_count", "total_count", "scores", "overall",

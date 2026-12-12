@@ -51,8 +51,8 @@ public class Session {
     /** 面试是否已结束（结束标记）；报告由 T-A-05 生成。 */
     private boolean finished;
 
-    /** 评分报告对象，T-A-05 用；本卡阶段一直是 null。 */
-    private Object report;
+    /** 评分报告，T-A-05 生成后缓存在这里（幂等：重复调用 finish/report 直接拿它）。 */
+    private Report report;
 
     /**
      * 无参构造器：Jackson 反序列化（读取 sessions/*.json）需要它。
@@ -131,11 +131,11 @@ public class Session {
         this.finished = finished;
     }
 
-    public Object getReport() {
+    public Report getReport() {
         return report;
     }
 
-    public void setReport(Object report) {
+    public void setReport(Report report) {
         this.report = report;
     }
 }
