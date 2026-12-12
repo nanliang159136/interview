@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -110,6 +111,30 @@ public class GlobalExceptionHandler {
         log.warn("接口不存在 {} {}", request.getMethod(), request.getRequestURI());
         return buildError(HttpStatus.NOT_FOUND, CODE_INVALID_INPUT,
                 "接口不存在：" + request.getMethod() + " " + request.getRequestURI());
+    }
+
+    /**
+     * 请求方法用错了（例如该 GET 的接口用 POST 打）。
+     *
+     * <p>为什么必须有这一条：不加的话 {@code HttpRequestMethodNotSupportedException} 会掉进
+     * {@link #handleUnexpected} 兜底，返回 <b>500 INTERNAL</b> —— 明明是我们文档没写清、
+     * 或者前端手滑，却说"服务开小差了"，排查方向直接被带偏（我们在 T-A-05 验收时就踩过一次）。</p>
+     *
+     * <p>为什么 code 复用 {@code INVALID_INPUT} 而不新增错误码：契约的错误码表只有 6 个，
+     * 加第七个要全员同步前端和文档，收益不抵成本。这和"未知路径 404 复用 INVALID_INPUT"是同一口径 ——
+     * <b>状态码表达 HTTP 语义（405 方法不对），code 字段表达业务分类（入参问题）</b>。</p>
+     *
+     * @param exception 方法不支持异常
+     * @param request   当前请求
+     * @return 405 + INVALID_INPUT
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiError> handleMethodNotSupported(HttpRequestMethodNotSupportedException exception,
+                                                             HttpServletRequest request) {
+        log.warn("请求方法不支持 {} {} -> {}", request.getMethod(), request.getRequestURI(),
+                exception.getMessage());
+        return buildError(HttpStatus.METHOD_NOT_ALLOWED, CODE_INVALID_INPUT,
+                "该接口不支持 " + request.getMethod() + " 请求，请查看 /docs 获取正确的调用方式");
     }
 
     /**
