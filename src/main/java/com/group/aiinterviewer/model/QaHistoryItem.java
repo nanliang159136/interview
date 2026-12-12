@@ -1,5 +1,6 @@
 package com.group.aiinterviewer.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.List;
  * @param followUps 这道题上问出去的追问（按顺序）
  * @param abandoned 是否被判定为放弃作答（该题任意一轮放弃即为 true）
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 @JsonPropertyOrder({"qid", "question", "answer", "follow_ups", "abandoned"})
 public record QaHistoryItem(
         String qid,

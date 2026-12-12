@@ -60,6 +60,30 @@ public class LlmService {
     /** /api/ping 探测用的超时时间：必须很短，不能拖慢健康检查。 */
     private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(1);
 
+    /**
+     * 报告生成专用超时：45 秒。
+     *
+     * <p>为什么单独给一个预算：报告是一次"长输入 + 长输出"的请求，30 秒不够；
+     * 但它又处在面试结束、评委正在等的关键时刻，不能像普通对话那样"超时再重试两次"——
+     * 那意味着最坏 90 秒还出不来，没人等得住。所以这里给 45 秒并且<b>不重试</b>，
+     * 宁可快速失败后走规则降级（学生至少能看到一份报告）。</p>
+     */
+    private static final Duration REPORT_TIMEOUT = Duration.ofSeconds(45);
+
+    /** 报告生成的重试次数：0（理由见 REPORT_TIMEOUT）。 */
+    private static final int REPORT_MAX_RETRIES = 0;
+
+    /**
+     * 报告生成的最大输出 token 数。
+     *
+     * <p>为什么限制：报告只要 3 条亮点 + 3 条不足 + 3 条建议，1200 token 绰绰有余。
+     * 不限制的话模型可能越写越长（越长越慢、越贵，还更容易输出非法 JSON）。</p>
+     */
+    private static final Integer REPORT_MAX_TOKENS = 1200;
+
+    /** 报告评分用的温度：低温让打分和点评更稳定、更可比（追问才需要高温）。 */
+    private static final double REPORT_TEMPERATURE = 0.3;
+
     /** 默认温度：0.7 是"有点灵活但不乱说"的常用值。 */
     private static final double DEFAULT_TEMPERATURE = 0.7;
 
@@ -155,15 +179,50 @@ public class LlmService {
      * @throws LlmUnavailableError 任何失败情况（Key / 额度 / 超时 / 网络）
      */
     public String chat(String system, String user, double temperature) {
+        return doChat(system, user, temperature, REQUEST_TIMEOUT, MAX_RETRIES, null);
+    }
+
+    /**
+     * 【报告专用】生成评分报告的一次性调用：45 秒超时、0 次重试、max_tokens=1200、温度 0.3。
+     *
+     * <p>为什么不让 T-A-05 直接用通用 {@code chat()}：通用版本是"30 秒 + 2 次重试"，
+     * 那是给"追问判断"这种短请求准备的（短、可重试、失败可以降级成下一题）。
+     * 报告是长请求、而且用户正盯着等结果，重试两次最坏要等 90 秒。
+     * 两个场景的取舍完全不同，所以拆成两个出口，参数各管各的，互不影响。</p>
+     *
+     * @param system 系统提示词
+     * @param user   渲染好的评分指令（含问答记录）
+     * @return 模型输出的原始文本（可能是带围栏的 JSON，由调用方解析）
+     * @throws LlmUnavailableError 任何失败情况，由调用方降级处理
+     */
+    public String chatForReport(String system, String user) {
+        return doChat(system, user, REPORT_TEMPERATURE, REPORT_TIMEOUT, REPORT_MAX_RETRIES, REPORT_MAX_TOKENS);
+    }
+
+    /**
+     * 统一的一次性对话实现（{@code chat} 与 {@code chatForReport} 共用）。
+     *
+     * @param system      系统提示词
+     * @param user        用户内容
+     * @param temperature 温度
+     * @param timeout     单次请求超时
+     * @param maxRetries  重试次数
+     * @param maxTokens   最大输出 token 数，null 表示不限制（用服务端默认）
+     * @return 模型回复文本
+     */
+    private String doChat(String system, String user, double temperature,
+                          Duration timeout, int maxRetries, Integer maxTokens) {
         requireApiKey();
 
-        HttpRequest request = buildChatRequest(system, user, temperature, false);
-        log.info("调用大模型 model={} temperature={} key={}", model, temperature, maskKey(apiKey));
+        HttpRequest request = buildChatRequest(system, user, temperature, false, timeout, maxTokens);
+        log.info("调用大模型 model={} temperature={} timeout={}s maxRetries={} maxTokens={} key={}",
+                model, temperature, timeout.toSeconds(), maxRetries,
+                maxTokens == null ? "(未限制)" : maxTokens, maskKey(apiKey));
 
         boolean timedOut = false;
         int lastServerErrorStatus = 0;
 
-        for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+        for (int attempt = 0; attempt <= maxRetries; attempt++) {
             if (attempt > 0) {
                 // 退避：第 1 次重试等 1 秒，第 2 次重试等 2 秒。
                 // 为什么要退避：上游如果是瞬时抖动，立刻重试大概率还是失败，
@@ -190,7 +249,7 @@ public class LlmService {
 
                 // 5xx 是"对方服务器临时故障"，值得重试
                 lastServerErrorStatus = status;
-                log.warn("大模型上游返回 HTTP {}，准备重试（第 {}/{} 次）", status, attempt + 1, MAX_RETRIES);
+                log.warn("大模型上游返回 HTTP {}，准备重试（第 {}/{} 次）", status, attempt + 1, maxRetries);
 
             } catch (HttpTimeoutException timeoutException) {
                 // 超时：很可能是模型排队或网络慢，重试一次往往就好了
@@ -208,7 +267,7 @@ public class LlmService {
             }
         }
 
-        // 三次都失败，按最后失败的形态给出最有用的那句提示
+        // 全部尝试都失败，按最后失败的形态给出最有用的那句提示
         if (lastServerErrorStatus >= 500) {
             throw new LlmUnavailableError(MSG_UNREACHABLE + "（上游连续返回 HTTP " + lastServerErrorStatus + "）");
         }
@@ -241,7 +300,7 @@ public class LlmService {
     public Stream<String> chatStream(String system, String user) {
         requireApiKey();
 
-        HttpRequest request = buildChatRequest(system, user, DEFAULT_TEMPERATURE, true);
+        HttpRequest request = buildChatRequest(system, user, DEFAULT_TEMPERATURE, true, REQUEST_TIMEOUT, null);
         log.info("以流式方式调用大模型 model={} key={}", model, maskKey(apiKey));
 
         try {
@@ -352,12 +411,15 @@ public class LlmService {
      * @param user        用户内容
      * @param temperature 温度
      * @param stream      是否流式
+     * @param timeout     本次请求的超时时间（普通对话 30s / 报告 45s）
+     * @param maxTokens   最大输出 token 数，null 表示不写这个字段
      * @return 可直接发送的请求
      */
-    private HttpRequest buildChatRequest(String system, String user, double temperature, boolean stream) {
-        String body = buildRequestBody(system, user, temperature, stream);
+    private HttpRequest buildChatRequest(String system, String user, double temperature, boolean stream,
+                                         Duration timeout, Integer maxTokens) {
+        String body = buildRequestBody(system, user, temperature, stream, maxTokens);
         return HttpRequest.newBuilder(endpoint("/chat/completions"))
-                .timeout(REQUEST_TIMEOUT)
+                .timeout(timeout)
                 .header("Content-Type", "application/json; charset=UTF-8")
                 .header("Accept", stream ? "text/event-stream" : "application/json")
                 .header("Authorization", "Bearer " + apiKey)
@@ -367,15 +429,16 @@ public class LlmService {
 
     /**
      * 用 Jackson 构造 OpenAI 兼容的请求体：
-     * {@code {"model":...,"messages":[{"role":"system"},{"role":"user"}],"temperature":...,"stream":false}}。
+     * {@code {"model":...,"messages":[{...}],"temperature":...,"stream":false,"max_tokens":1200}}。
      *
      * @param system      系统提示词
      * @param user        用户内容
      * @param temperature 温度
      * @param stream      是否流式
+     * @param maxTokens   最大输出 token 数，null 时不写这个字段（保持通用 chat 的请求体不变）
      * @return JSON 字符串
      */
-    private String buildRequestBody(String system, String user, double temperature, boolean stream) {
+    private String buildRequestBody(String system, String user, double temperature, boolean stream, Integer maxTokens) {
         ObjectNode root = objectMapper.createObjectNode();
         root.put("model", model);
         ArrayNode messages = root.putArray("messages");
@@ -390,6 +453,10 @@ public class LlmService {
 
         root.put("temperature", temperature);
         root.put("stream", stream);
+        if (maxTokens != null) {
+            // 只有报告这类"要控制长度"的调用才带这个字段，普通对话的请求体保持原样
+            root.put("max_tokens", maxTokens);
+        }
         return root.toString();
     }
 

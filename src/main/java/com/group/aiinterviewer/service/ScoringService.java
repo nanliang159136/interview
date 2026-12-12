@@ -1,0 +1,1204 @@
+package com.group.aiinterviewer.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.group.aiinterviewer.model.AnswerRecord;
+import com.group.aiinterviewer.model.QaHistoryItem;
+import com.group.aiinterviewer.model.Question;
+import com.group.aiinterviewer.model.Reference;
+import com.group.aiinterviewer.model.Report;
+import com.group.aiinterviewer.model.ReportScores;
+import com.group.aiinterviewer.model.Session;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+/**
+ * 评分报告生成服务。
+ *
+ * <p>解决的问题：一场面试结束后要给学生一份"四维评分 + 亮点/不足/建议"的报告。
+ * 报告是答辩的展示重点，所以这里的设计原则是<b>「宁可丑，不可崩」</b>：</p>
+ *
+ * <ol>
+ *   <li>先让大模型写一版"有温度"的报告（点评能引用学生原话，可读性最好）；</li>
+ *   <li>模型挂了 / 超时 / 返回乱码 → <b>降级成规则版报告</b>（用 key_points 命中率、字数、结构词真的算分），
+ *       绝不让报告页空白，也绝不返回 500；</li>
+ *   <li>不管模型给什么，最后都要过一遍<b>服务端二次校验</b>：补缺、截断、重算 overall、
+ *       校验亮点证据 —— 模型抽风不能污染契约。</li>
+ * </ol>
+ *
+ * <p><b>为什么分数一律不信模型</b>：模型会给出 5.3、0.8、"3.5 分"、缺键、甚至返回字符串数组。
+ * 契约要求 1.0~5.0 一位小数且四键齐全，所以服务端是唯一的"真理来源"，
+ * 模型的输出只是"建议值"，必须经过 {@link #normalizeReport} 才能出门。</p>
+ */
+@Service
+public class ScoringService {
+
+    private static final Logger log = LoggerFactory.getLogger(ScoringService.class);
+
+    /** 分数下限。 */
+    private static final double MIN_SCORE = 1.0;
+
+    /** 分数上限。 */
+    private static final double MAX_SCORE = 5.0;
+
+    /** 缺键 / 无法解析时的默认分（契约要求的"补 3.0"）。 */
+    private static final double DEFAULT_SCORE = 3.0;
+
+    /** 亮点/不足/建议的最大条数（控制报告页高度，也控制模型输出长度）。 */
+    private static final int MAX_LIST_ITEMS = 3;
+
+    /** 亮点证据的最小连续长度：能在学生回答里搜到这么长的原文，才算有依据。 */
+    private static final int EVIDENCE_MIN_LENGTH = 6;
+
+    /** 降级时固定追加的最后一条建议 —— 让用户知道这是快速评估，不是最终质量。 */
+    private static final String DEGRADED_LAST_SUGGESTION =
+            "本次为快速评估（模型暂不可用），建议稍后重新生成以获得更详细的点评。";
+
+    /** 一题未答时的亮点文案（契约要求 highlights 至少一条）。 */
+    private static final String EMPTY_HIGHLIGHT = "本次未完成作答，暂时无法给出有依据的评价。";
+
+    /** 一题未答时的不足文案。 */
+    private static final String EMPTY_WEAKNESS = "整场面试你没有提交任何作答，无法评估技术点。";
+
+    /** 一题未答时的建议文案。 */
+    private static final String EMPTY_SUGGESTION = "建议先完整走一遍面试流程（至少认真作答 5 题），再生成报告。";
+
+    /** 系统提示词：评分角色 + 只输出 JSON。细节要求都写在 prompts/scoring.md 里（那是 user 指令）。 */
+    private static final String SCORING_SYSTEM_PROMPT =
+            "你是一位资深中文技术面试官兼评分专家。你只输出一个 JSON 对象，不输出任何解释性文字。";
+
+    /** 判断"逻辑严谨性"用的结构词：出现越多，说明表达越有条理。 */
+    private static final List<String> STRUCTURE_WORDS = List.of(
+            "首先", "其次", "再次", "然后", "最后", "因为", "所以", "但是", "而且",
+            "例如", "比如", "举个例子", "举例", "总结", "第一", "第二", "第三", "另外");
+
+    /** 从"3.5 分"这类脏字符串里抠数字。 */
+    private static final Pattern NUMBER_PATTERN = Pattern.compile("-?\\d+(?:\\.\\d+)?");
+
+    /** 知识库根目录名（引用只允许指向它下面的真实文件）。 */
+    private static final String KNOWLEDGE_BASE_DIR = "knowledge_base";
+
+    private final LlmService llmService;
+    private final PositionService positionService;
+    private final QuestionBankService questionBankService;
+
+    /** 一场面试的总题数（契约固定 8）。 */
+    private final int totalQuestions;
+
+    /** 评分指令模板（prompts/scoring.md 内容）。 */
+    private final String scoringPromptTemplate;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * 构造器注入依赖并加载评分 Prompt。
+     *
+     * @param llmService          大模型出口（报告走 chatForReport：45s / 不重试 / 限长）
+     * @param positionService     岗位服务（取岗位中文名与 focus）
+     * @param questionBankService 题库（规则打分要用 key_points，Prompt 里也要带评分要点）
+     * @param totalQuestions      总题数，来自 app.total-questions，默认 8
+     */
+    public ScoringService(LlmService llmService,
+                          PositionService positionService,
+                          QuestionBankService questionBankService,
+                          @Value("${app.total-questions:8}") int totalQuestions) {
+        this.llmService = llmService;
+        this.positionService = positionService;
+        this.questionBankService = questionBankService;
+        this.totalQuestions = totalQuestions <= 0 ? 8 : totalQuestions;
+
+        String template = readPrompt("/prompts/scoring.md");
+        if (template == null) {
+            log.warn("未找到 prompts/scoring.md，已改用内置简化版评分指令");
+            template = DEFAULT_SCORING_PROMPT;
+        }
+        this.scoringPromptTemplate = template;
+    }
+
+    // ==========================================================
+    // 对外唯一入口：生成报告（模型优先，失败降级）
+    // ==========================================================
+
+    /**
+     * 生成一份报告。本方法是"模型 → 解析 → 二次校验 → 降级"的完整流水线。
+     *
+     * <p>一题未答时<b>不调用模型</b>：没有素材，模型也只能编，纯属白花钱。</p>
+     *
+     * @param session 会话（只读，不修改）
+     * @return 一定合法的报告对象
+     */
+    public Report generate(Session session) {
+        long startedAt = System.currentTimeMillis();
+        String positionName = positionNameOf(session.getPositionId());
+        List<QaHistoryItem> qaHistory = buildQaHistory(session);
+        long durationSeconds = Math.max(0, (startedAt - session.getCreatedAt()) / 1000);
+
+        if (qaHistory.isEmpty()) {
+            log.info("会话 {} 一题未答，生成 empty 报告（不调用模型）", session.getId());
+            return buildEmptyReport(session, positionName, durationSeconds);
+        }
+
+        String modelRaw = null;
+        boolean degraded = false;
+        String degradeReason = null;
+        try {
+            String prompt = renderScoringPrompt(positionName, session.getPositionId(), qaHistory);
+            modelRaw = llmService.chatForReport(SCORING_SYSTEM_PROMPT, prompt);
+        } catch (RuntimeException llmFailure) {
+            // 超时 / Key 失效 / 503 / 线程中断 …… 全部降级，报告页绝不能空着
+            degraded = true;
+            degradeReason = llmFailure.getMessage();
+        }
+        if (degraded) {
+            log.warn("报告降级为规则评估：{}", degradeReason);
+        }
+
+        Report report = normalizeReport(session, positionName, qaHistory, durationSeconds, modelRaw, degraded);
+        log.info("报告生成完成 session={} status={} answered={} overall={} 耗时={}ms 降级={}",
+                session.getId(), report.status(), report.answeredCount(), report.overall(),
+                System.currentTimeMillis() - startedAt, degraded);
+        return report;
+    }
+
+    // ==========================================================
+    // 服务端二次校验（防模型抽风的最后一道闸）
+    // ==========================================================
+
+    /**
+     * 把模型输出规范成契约报告 —— <b>本方法不碰网络、不调模型，可以单独单测</b>。
+     *
+     * <p>修正顺序严格按"先补缺 → 再截断 → 最后算 overall"，顺序错了 overall 会用错值：
+     * 如果先按模型给的原始分算平均，再截断越界值，平均分就会基于 5.3 这种非法值算出来。</p>
+     *
+     * @param session         会话
+     * @param positionName    岗位中文名
+     * @param qaHistory       问答记录（已按题目聚合）
+     * @param durationSeconds 面试时长（秒）
+     * @param modelRaw        模型原始输出；降级时为 null
+     * @param degraded        调用方是否已判定降级
+     * @return 合法的报告对象
+     */
+    public Report normalizeReport(Session session,
+                                  String positionName,
+                                  List<QaHistoryItem> qaHistory,
+                                  long durationSeconds,
+                                  String modelRaw,
+                                  boolean degraded) {
+        if (qaHistory.isEmpty()) {
+            return buildEmptyReport(session, positionName, durationSeconds);
+        }
+
+        // 解析模型输出（宽容：剥围栏 + 截 {} 子串）；解析不出来也算降级
+        JsonNode root = null;
+        boolean useRule = degraded;
+        if (!degraded) {
+            root = parseJsonLoose(modelRaw);
+            if (root == null) {
+                useRule = true;
+                log.warn("报告降级为规则评估：模型输出不是合法 JSON（前 120 字：{}）", abbreviate(modelRaw, 120));
+            }
+        }
+
+        // —— 分数：整块非法就规则重算，单键问题就走"补缺 → 截断"
+        ReportScores scores;
+        JsonNode scoresNode = root == null ? null : root.get("scores");
+        if (useRule || scoresNode == null || !scoresNode.isObject()) {
+            if (!useRule) {
+                log.warn("模型返回的 scores 缺失或不是对象，整块按规则重算");
+            }
+            scores = computeRuleScores(session.getPositionId(), qaHistory);
+        } else {
+            scores = readScores(scoresNode);
+        }
+
+        // —— overall 一律重算（不信模型）
+        Double overall = averageOf(scores);
+
+        // —— 三个文本数组
+        List<String> highlights;
+        List<String> weaknesses;
+        List<String> suggestions;
+        if (useRule) {
+            highlights = ruleHighlights(qaHistory);
+            weaknesses = ruleWeaknesses(qaHistory);
+            suggestions = ruleSuggestions(qaHistory);
+            suggestions = appendDegradedLine(suggestions);
+        } else {
+            highlights = limit(readStringList(root, "highlights"), MAX_LIST_ITEMS);
+            weaknesses = limit(readStringList(root, "weaknesses"), MAX_LIST_ITEMS);
+            suggestions = limit(readStringList(root, "suggestions"), MAX_LIST_ITEMS);
+
+            // 亮点必须能在学生回答里找到原文（≥6 字连续子串），找不到就丢弃
+            highlights = filterHighlightsByEvidence(highlights, qaHistory);
+
+            // 模型什么都没给（或全被证据校验刷掉）→ 用规则版补上，保证至少一条
+            if (highlights.isEmpty()) {
+                highlights = ruleHighlights(qaHistory);
+            }
+            if (weaknesses.isEmpty()) {
+                weaknesses = ruleWeaknesses(qaHistory);
+            }
+            if (suggestions.isEmpty()) {
+                suggestions = ruleSuggestions(qaHistory);
+            }
+        }
+
+        // —— 引用：只保留知识库里真实存在的文件（T-A-06 接入 RAG 前恒为空）
+        List<Reference> references = filterReferences(root == null ? List.of() : readReferences(root));
+
+        // —— answered_count / total_count / status 全部由服务端决定
+        int answeredCount = qaHistory.size();
+        boolean anyAbandoned = false;
+        for (QaHistoryItem item : qaHistory) {
+            if (item.abandoned()) {
+                anyAbandoned = true;
+                break;
+            }
+        }
+        String status = anyAbandoned ? Report.STATUS_PARTIAL : Report.STATUS_DONE;
+
+        return new Report(
+                session.getId(),
+                session.getPositionId(),
+                positionName,
+                durationSeconds,
+                answeredCount,
+                totalQuestions,
+                scores,
+                overall,
+                highlights,
+                weaknesses,
+                suggestions,
+                references,
+                qaHistory,
+                status);
+    }
+
+    /**
+     * 把会话里的作答记录按"题目"聚合成契约的 qa_history。
+     *
+     * <p>为什么聚合：契约里一条记录只有一个 {@code answer} 和一个 {@code follow_ups} 数组，
+     * 说明它是"一问一条"。而会话里存的是"一次提交一条"（一道题追问 2 次会有 3 条记录）。
+     * 合并规则：answer 用换行把多轮回答连起来；追问问题去重后按顺序进 follow_ups；
+     * 任意一轮放弃就算这道题 abandoned。这样 answered_count 就等于"答过几道题"，
+     * 与前端进度条的 index/total 口径一致。</p>
+     *
+     * @param session 会话
+     * @return 聚合后的问答记录（按首次出现顺序）
+     */
+    List<QaHistoryItem> buildQaHistory(Session session) {
+        Map<String, List<AnswerRecord>> grouped = new LinkedHashMap<>();
+        for (AnswerRecord record : session.getAnswers()) {
+            if (record == null || record.getQid() == null) {
+                continue;
+            }
+            grouped.computeIfAbsent(record.getQid(), key -> new ArrayList<>()).add(record);
+        }
+
+        List<QaHistoryItem> items = new ArrayList<>();
+        for (Map.Entry<String, List<AnswerRecord>> entry : grouped.entrySet()) {
+            List<AnswerRecord> records = entry.getValue();
+            String questionText = records.get(0).getQuestion() == null ? "" : records.get(0).getQuestion();
+
+            StringBuilder mergedAnswer = new StringBuilder();
+            List<String> followUps = new ArrayList<>();
+            boolean abandoned = false;
+            for (AnswerRecord record : records) {
+                String answer = record.getAnswer() == null ? "" : record.getAnswer().trim();
+                if (!answer.isEmpty()) {
+                    if (mergedAnswer.length() > 0) {
+                        mergedAnswer.append('\n');
+                    }
+                    mergedAnswer.append(answer);
+                }
+                for (String followUp : record.getFollowUps()) {
+                    if (followUp != null && !followUp.isBlank() && !followUps.contains(followUp.trim())) {
+                        followUps.add(followUp.trim());
+                    }
+                }
+                abandoned = abandoned || record.isAbandoned();
+            }
+            items.add(new QaHistoryItem(entry.getKey(), questionText, mergedAnswer.toString(), followUps, abandoned));
+        }
+        return items;
+    }
+
+    // ==========================================================
+    // 规则版报告（模型不可用时的兜底，必须"有真数据"）
+    // ==========================================================
+
+    /**
+     * 规则打分 —— 不随机、不全给 3.0，每一项都由真实数据算出来。
+     *
+     * @param positionId 岗位 id（match 要用 focus）
+     * @param qaHistory  问答记录
+     * @return 四项分数（均已截断到 1.0~5.0 并保留一位小数）
+     */
+    ReportScores computeRuleScores(String positionId, List<QaHistoryItem> qaHistory) {
+        double correctness = mapHitRateToScore(keyPointHitRate(qaHistory));
+        double depth = mapAnswerLengthToScore(averageAnswerLength(qaHistory));
+        double logic = mapStructureCountToScore(countStructureMarkers(qaHistory));
+        double focusScore = mapHitRateToScore(focusHitRate(positionId, qaHistory));
+
+        // match = 岗位方向命中（0.6）+ 内容正确性（0.4）：
+        // 既要"答得对"，也要"答的是这个岗位关心的东西"
+        double match = clampAndRound(focusScore * 0.6 + correctness * 0.4);
+
+        return new ReportScores(
+                clampAndRound(correctness),
+                clampAndRound(depth),
+                clampAndRound(logic),
+                match);
+    }
+
+    /**
+     * 计算 key_points 命中率。
+     *
+     * <p>命中判定：把要点按"与/和//／/空格/、"切成关键词，学生回答里出现任意一个关键词就算命中。
+     * 为什么宽松：规则版只是兜底，宁可给学生一个偏高一点的分，也不要因为判分粗糙把
+     * "其实答得不错"的学生打成 1 分；模型正常时这条路径根本不会用到。</p>
+     *
+     * @param qaHistory 问答记录
+     * @return 命中率 0~1；没有可判定的要点时返回 0
+     */
+    private double keyPointHitRate(List<QaHistoryItem> qaHistory) {
+        int total = 0;
+        int hit = 0;
+        for (QaHistoryItem item : qaHistory) {
+            Question question = questionBankService.findById(item.qid()).orElse(null);
+            if (question == null || question.keyPoints().isEmpty()) {
+                continue;
+            }
+            for (String keyPoint : question.keyPoints()) {
+                total++;
+                if (containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+                    hit++;
+                }
+            }
+        }
+        return total == 0 ? 0.0 : (double) hit / total;
+    }
+
+    /**
+     * 计算岗位 focus 命中率（整体答的内容是否落在这个岗位关心的方向上）。
+     *
+     * @param positionId 岗位 id
+     * @param qaHistory  问答记录
+     * @return 命中率 0~1
+     */
+    private double focusHitRate(String positionId, List<QaHistoryItem> qaHistory) {
+        Set<String> focus = positionService.findById(positionId)
+                .map(position -> Set.copyOf(position.focus()))
+                .orElse(Set.of());
+        if (focus.isEmpty()) {
+            return 0.0;
+        }
+        StringBuilder allAnswers = new StringBuilder();
+        for (QaHistoryItem item : qaHistory) {
+            allAnswers.append(item.answer()).append('\n');
+        }
+        String text = allAnswers.toString();
+
+        int hit = 0;
+        for (String focusItem : focus) {
+            if (containsAnyKeyword(text, tokenize(focusItem))) {
+                hit++;
+            }
+        }
+        return (double) hit / focus.size();
+    }
+
+    /**
+     * 平均回答字数（按聚合后的每道题算）。
+     *
+     * @param qaHistory 问答记录
+     * @return 平均字数；全空时 0
+     */
+    private double averageAnswerLength(List<QaHistoryItem> qaHistory) {
+        int total = 0;
+        int count = 0;
+        for (QaHistoryItem item : qaHistory) {
+            String answer = item.answer() == null ? "" : item.answer();
+            total += answer.length();
+            count++;
+        }
+        return count == 0 ? 0.0 : (double) total / count;
+    }
+
+    /**
+     * 统计结构词与分点符号出现次数（衡量表达有没有条理）。
+     *
+     * @param qaHistory 问答记录
+     * @return 命中次数
+     */
+    private int countStructureMarkers(List<QaHistoryItem> qaHistory) {
+        int count = 0;
+        for (QaHistoryItem item : qaHistory) {
+            String answer = item.answer() == null ? "" : item.answer();
+            for (String word : STRUCTURE_WORDS) {
+                count += countOccurrences(answer, word);
+            }
+            // 分点符号：数字序号 / 短横线 / 圆点
+            for (String marker : List.of("1.", "2.", "3.", "-", "•", "①", "②")) {
+                count += countOccurrences(answer, marker);
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 命中率 → 分数（按组长定的区间表）。
+     *
+     * @param rate 命中率 0~1
+     * @return 分数
+     */
+    private double mapHitRateToScore(double rate) {
+        if (rate <= 0.0) {
+            return 1.5;
+        }
+        if (rate < 0.2) {
+            return 2.0;
+        }
+        if (rate < 0.4) {
+            return 2.8;
+        }
+        if (rate < 0.6) {
+            return 3.5;
+        }
+        if (rate < 0.8) {
+            return 4.2;
+        }
+        return 4.8;
+    }
+
+    /**
+     * 平均字数 → 深度分（按组长定的区间表）。
+     *
+     * @param averageLength 平均字数
+     * @return 分数
+     */
+    private double mapAnswerLengthToScore(double averageLength) {
+        if (averageLength < 20) {
+            return 1.5;
+        }
+        if (averageLength < 50) {
+            return 2.2;
+        }
+        if (averageLength < 100) {
+            return 3.0;
+        }
+        if (averageLength < 200) {
+            return 3.8;
+        }
+        return 4.5;
+    }
+
+    /**
+     * 结构词次数 → 逻辑分：基础 1.5，每命中一次 +0.5，最高 4.5。
+     *
+     * @param markers 结构词/分点符号命中次数
+     * @return 分数
+     */
+    private double mapStructureCountToScore(int markers) {
+        return Math.min(4.5, 1.5 + 0.5 * Math.min(6, markers));
+    }
+
+    /**
+     * 规则版亮点：<b>只引用事实，不下评价判断</b>（不能写"方向是对的"）。
+     *
+     * <p>为什么不能写"方向是对的"：降级报告里 correctness 是按要点命中率算出来的。
+     * 学生整题答偏时（命中 0 条、correctness 1.5 分），亮点却说"方向是对的"，
+     * 这两段在同一个 JSON 里就自相矛盾 —— 评委扫一眼就能指出"你的报告自己打自己脸"。
+     * 所以措辞由「该题命中几个要点」决定：命中 ≥1 条才说"命中了要点"，
+     * 命中 0 条就直说"和本题考察的不是同一个方向"，和 correctness 的口径完全对齐。</p>
+     *
+     * @param qaHistory 问答记录
+     * @return 最多 3 条
+     */
+    private List<String> ruleHighlights(List<QaHistoryItem> qaHistory) {
+        List<String> highlights = new ArrayList<>();
+        for (QaHistoryItem item : qaHistory) {
+            if (item.abandoned() || item.answer() == null || item.answer().length() < 20) {
+                continue;
+            }
+            highlights.add(buildRuleHighlight(item));
+            if (highlights.size() >= MAX_LIST_ITEMS) {
+                break;
+            }
+        }
+        if (highlights.isEmpty()) {
+            highlights.add("你完成了本场面试的作答，至少把每道题都给出了自己的说法。");
+        }
+        return highlights;
+    }
+
+    /**
+     * 生成单条规则版亮点：按"这道题命中了几个要点"分两档措辞。
+     *
+     * <p>命中判定用的是 {@link #containsAnyKeyword} + {@link #tokenize}，
+     * 与 {@link #ruleWeaknesses} / {@link #computeRuleScores} 是同一套口径，
+     * 保证三处说法的依据一致。</p>
+     *
+     * @param item 单条问答记录（answer 已保证非 null 且 ≥20 字）
+     * @return 亮点句
+     */
+    private String buildRuleHighlight(QaHistoryItem item) {
+        String questionBrief = abbreviate(item.question(), 14);
+        String answerBrief = abbreviate(item.answer(), 18);
+
+        Question question = questionBankService.findById(item.qid()).orElse(null);
+        if (question == null || question.keyPoints().isEmpty()) {
+            // 题库里查不到这道题（题被删了/题号对不上）：没有要点可比对，只能给中性描述，不做任何评价
+            return "你在「" + questionBrief + "」这题提到了「" + answerBrief + "」，可以在这上面继续展开。";
+        }
+
+        List<String> hit = new ArrayList<>();
+        List<String> missed = new ArrayList<>();
+        for (String keyPoint : question.keyPoints()) {
+            if (containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+                hit.add(keyPoint);
+            } else {
+                missed.add(keyPoint);
+            }
+        }
+
+        if (!hit.isEmpty()) {
+            return "你在「" + questionBrief + "」这题提到了「" + answerBrief + "」，命中了本题要点："
+                    + keyPointsBrief(hit, "、") + "。";
+        }
+        // 一条要点都没命中 = 答非所问，这里直接说破，比 weaknesses 里泛泛说"没提到 X"更有说服力
+        return "你在「" + questionBrief + "」这题回答的是「" + answerBrief + "」，和本题考察的 "
+                + keyPointsBrief(missed, "/") + " 不是同一个方向。";
+    }
+
+    /**
+     * 把要点列表压成能塞进一句话的短片段（最多 2 条，每条截断，避免整句太长）。
+     *
+     * @param keyPoints 要点列表
+     * @param separator 连接符（命中用顿号、不命中用斜杠）
+     * @return 短片段
+     */
+    private static String keyPointsBrief(List<String> keyPoints, String separator) {
+        List<String> parts = new ArrayList<>();
+        for (String keyPoint : keyPoints) {
+            parts.add(abbreviate(keyPoint, 12));
+            if (parts.size() >= 2) {
+                break;
+            }
+        }
+        return String.join(separator, parts);
+    }
+
+    /**
+     * 规则版不足：指明「哪道题 + 多少字 + 漏了哪个要点」，不写空话。
+     *
+     * @param qaHistory 问答记录
+     * @return 最多 3 条
+     */
+    private List<String> ruleWeaknesses(List<QaHistoryItem> qaHistory) {
+        List<String> weaknesses = new ArrayList<>();
+
+        // ① 放弃作答的题
+        for (QaHistoryItem item : qaHistory) {
+            if (item.abandoned()) {
+                weaknesses.add("「" + abbreviate(item.question(), 14) + "」这题你选择了跳过，真实面试里通常会被继续追问。");
+                if (weaknesses.size() >= MAX_LIST_ITEMS) {
+                    return weaknesses;
+                }
+            }
+        }
+
+        // ② 回答偏短的题（说清具体字数，比"太短"有说服力）
+        for (QaHistoryItem item : qaHistory) {
+            if (item.abandoned()) {
+                continue;
+            }
+            int length = item.answer() == null ? 0 : item.answer().length();
+            if (length < 50) {
+                weaknesses.add("「" + abbreviate(item.question(), 14) + "」这题你只答了 " + length + " 字，缺少具体实现或例子。");
+                if (weaknesses.size() >= MAX_LIST_ITEMS) {
+                    return weaknesses;
+                }
+            }
+        }
+
+        // ③ 漏掉的知识要点
+        for (QaHistoryItem item : qaHistory) {
+            Question question = questionBankService.findById(item.qid()).orElse(null);
+            if (question == null || question.keyPoints().isEmpty()) {
+                continue;
+            }
+            List<String> missed = new ArrayList<>();
+            for (String keyPoint : question.keyPoints()) {
+                if (!containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+                    missed.add(keyPoint);
+                }
+                if (missed.size() >= 2) {
+                    break;
+                }
+            }
+            if (!missed.isEmpty()) {
+                weaknesses.add("「" + abbreviate(item.question(), 14) + "」没提到：" + String.join("、", missed) + "。");
+                if (weaknesses.size() >= MAX_LIST_ITEMS) {
+                    return weaknesses;
+                }
+            }
+        }
+
+        if (weaknesses.isEmpty()) {
+            weaknesses.add("整体回答比较到位，但还没有展示出你在这道题之外的知识边界。");
+        }
+        return weaknesses;
+    }
+
+    /**
+     * 规则版建议：每条都要说清"练什么、怎么练"。
+     *
+     * <p>句式按奇偶轮换（见 {@link #buildRuleSuggestion}）：
+     * 降级报告一次会出 2 条建议 + 1 条固定说明，如果全是
+     * "把「X」准备成能讲 30 秒的回答：概念 → 原理 → 一个具体场景。"这种一模一样的句式，
+     * 看起来就像模板机器批量生成的，答辩时也不好讲"这是我们算出来的"。</p>
+     *
+     * @param qaHistory 问答记录
+     * @return 最多 3 条
+     */
+    private List<String> ruleSuggestions(List<QaHistoryItem> qaHistory) {
+        List<String> suggestions = new ArrayList<>();
+        int patternIndex = 0;   // 已生成第几条建议，决定用哪种句式
+
+        // 针对漏掉的要点给具体练法
+        for (QaHistoryItem item : qaHistory) {
+            Question question = questionBankService.findById(item.qid()).orElse(null);
+            if (question == null) {
+                continue;
+            }
+            for (String keyPoint : question.keyPoints()) {
+                if (!containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+                    suggestions.add(buildRuleSuggestion(keyPoint, patternIndex));
+                    patternIndex++;
+                    break;
+                }
+            }
+            if (suggestions.size() >= 2) {
+                break;
+            }
+        }
+
+        if (suggestions.size() < 2) {
+            suggestions.add("回答时先给结论再展开，并主动补一句边界情况（高并发、大数据量下会怎样）。");
+        }
+        return suggestions;
+    }
+
+    /**
+     * 生成一条规则版建议：两种句式按 patternIndex 奇偶轮换，避免整段建议句式雷同。
+     *
+     * @param keyPoint     缺失的知识要点
+     * @param patternIndex 这是第几条建议（0 起）
+     * @return 建议句
+     */
+    private static String buildRuleSuggestion(String keyPoint, int patternIndex) {
+        String brief = abbreviate(keyPoint, 16);
+        if (patternIndex % 2 == 0) {
+            return "把「" + brief + "」准备成能讲 30 秒的回答：概念 → 原理 → 一个具体场景。";
+        }
+        return "用一道你熟悉的场景讲清「" + brief + "」，先说原理再说边界。";
+    }
+
+    /**
+     * 降级时在建议末尾追加固定说明（让用户知道这是快速评估）。
+     *
+     * <p>追加后整体仍控制在 3 条以内：先截到 2 条，再加固定条目，保证固定条目一定在最后。</p>
+     *
+     * @param suggestions 规则建议
+     * @return 新列表
+     */
+    private List<String> appendDegradedLine(List<String> suggestions) {
+        List<String> result = new ArrayList<>(limit(suggestions, MAX_LIST_ITEMS - 1));
+        result.add(DEGRADED_LAST_SUGGESTION);
+        return result;
+    }
+
+    /**
+     * 一题未答的报告：分数全 null、overall null、数组都给一条说明，status=empty。
+     *
+     * @param session         会话
+     * @param positionName    岗位中文名
+     * @param durationSeconds 面试时长
+     * @return empty 报告
+     */
+    private Report buildEmptyReport(Session session, String positionName, long durationSeconds) {
+        return new Report(
+                session.getId(),
+                session.getPositionId(),
+                positionName,
+                durationSeconds,
+                0,
+                totalQuestions,
+                new ReportScores(null, null, null, null),
+                null,
+                List.of(EMPTY_HIGHLIGHT),
+                List.of(EMPTY_WEAKNESS),
+                List.of(EMPTY_SUGGESTION),
+                List.of(),
+                List.of(),
+                Report.STATUS_EMPTY);
+    }
+
+    // ==========================================================
+    // 解析与校验小工具
+    // ==========================================================
+
+    /**
+     * 读模型给的四个分数，逐个走"缺键补 3.0 → 提取数字 → 截断 → 一位小数"。
+     *
+     * @param scoresNode 模型返回的 scores 对象
+     * @return 修好的四维分数
+     */
+    private ReportScores readScores(JsonNode scoresNode) {
+        return new ReportScores(
+                clampAndRound(readScoreValue(scoresNode, "correctness")),
+                clampAndRound(readScoreValue(scoresNode, "depth")),
+                clampAndRound(readScoreValue(scoresNode, "logic")),
+                clampAndRound(readScoreValue(scoresNode, "match")));
+    }
+
+    /**
+     * 读单个分数字段。
+     *
+     * @param scoresNode scores 对象
+     * @param field      字段名
+     * @return 数值（未截断），异常一律 3.0
+     */
+    private double readScoreValue(JsonNode scoresNode, String field) {
+        JsonNode node = scoresNode.get(field);
+        if (node == null || node.isNull()) {
+            log.warn("模型返回的 scores 缺少 {}，按 {} 补齐", field, DEFAULT_SCORE);
+            return DEFAULT_SCORE;
+        }
+        if (node.isNumber()) {
+            return node.asDouble();
+        }
+        if (node.isTextual()) {
+            // 模型偶尔会写 "3.5 分" / "3.5/5"，抠出第一个数字
+            Matcher matcher = NUMBER_PATTERN.matcher(node.asText(""));
+            if (matcher.find()) {
+                try {
+                    return Double.parseDouble(matcher.group());
+                } catch (NumberFormatException ignored) {
+                    // 落到下面的默认值
+                }
+            }
+            log.warn("模型返回的 {} 不是数字（{}），按 {} 补齐", field, node.asText(""), DEFAULT_SCORE);
+            return DEFAULT_SCORE;
+        }
+        log.warn("模型返回的 {} 类型不支持，按 {} 补齐", field, DEFAULT_SCORE);
+        return DEFAULT_SCORE;
+    }
+
+    /**
+     * 截断到 [1.0, 5.0] 并四舍五入到一位小数。
+     *
+     * @param value 原始值
+     * @return 合法分数
+     */
+    private double clampAndRound(double value) {
+        double clamped = Math.max(MIN_SCORE, Math.min(MAX_SCORE, value));
+        return Math.round(clamped * 10.0) / 10.0;
+    }
+
+    /**
+     * 计算 overall = 四项平均（一位小数），四项全 null 时返回 null。
+     *
+     * @param scores 四维分数
+     * @return overall
+     */
+    private Double averageOf(ReportScores scores) {
+        if (scores == null || scores.hasNoScore()) {
+            return null;
+        }
+        List<Double> values = new ArrayList<>();
+        values.add(scores.correctness());
+        values.add(scores.depth());
+        values.add(scores.logic());
+        values.add(scores.match());
+
+        double sum = 0;
+        int count = 0;
+        for (Double value : values) {
+            if (value != null) {
+                sum += value;
+                count++;
+            }
+        }
+        return count == 0 ? null : Math.round(sum / count * 10.0) / 10.0;
+    }
+
+    /**
+     * 读模型给的字符串数组：null / 非数组 → 空列表；非字符串元素 → 过滤掉。
+     *
+     * @param root  模型输出的根节点
+     * @param field 字段名
+     * @return 清洗后的列表（永不为 null）
+     */
+    private List<String> readStringList(JsonNode root, String field) {
+        if (root == null) {
+            return List.of();
+        }
+        JsonNode node = root.get(field);
+        if (node == null || !node.isArray()) {
+            if (node != null && !node.isNull()) {
+                log.warn("模型返回的 {} 不是数组，按空数组处理", field);
+            }
+            return List.of();
+        }
+        List<String> result = new ArrayList<>();
+        for (JsonNode item : node) {
+            if (!item.isTextual()) {
+                // 元素不是字符串（比如嵌套对象）→ 直接丢弃，绝不让它进响应
+                continue;
+            }
+            String text = item.asText("").trim();
+            if (!text.isEmpty()) {
+                result.add(text);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 亮点证据校验：每条亮点必须能在某条学生回答里找到 ≥6 字连续原文，否则丢弃。
+     *
+     * <p>为什么必须做：评委最可能的当场验证方式就是"你说我提到了 X，那你搜一下"。
+     * 如果模型写了一条学生根本没说过的话，报告的可信度立刻归零。
+     * 做法是把所有回答切成 6 字滑窗放进集合，再逐条检查亮点是否包含任一窗口。</p>
+     *
+     * @param highlights 模型给的亮点
+     * @param qaHistory  问答记录
+     * @return 通过校验的亮点（可能为空，由调用方用规则版补）
+     */
+    private List<String> filterHighlightsByEvidence(List<String> highlights, List<QaHistoryItem> qaHistory) {
+        if (highlights.isEmpty()) {
+            return highlights;
+        }
+        Set<String> answerFragments = new HashSet<>();
+        for (QaHistoryItem item : qaHistory) {
+            String answer = item.answer() == null ? "" : item.answer();
+            for (int i = 0; i + EVIDENCE_MIN_LENGTH <= answer.length(); i++) {
+                answerFragments.add(answer.substring(i, i + EVIDENCE_MIN_LENGTH));
+            }
+        }
+
+        List<String> kept = new ArrayList<>();
+        for (String highlight : highlights) {
+            boolean verified = false;
+            for (String fragment : answerFragments) {
+                if (highlight.contains(fragment)) {
+                    verified = true;
+                    break;
+                }
+            }
+            if (verified) {
+                kept.add(highlight);
+            } else {
+                log.warn("丢弃没有原文证据的亮点：{}", abbreviate(highlight, 40));
+            }
+        }
+        return kept;
+    }
+
+    /**
+     * 读模型给的 references 并转成对象（只做结构转换，存在性校验在 filterReferences）。
+     *
+     * @param root 模型输出根节点
+     * @return 待校验的引用列表
+     */
+    private List<Reference> readReferences(JsonNode root) {
+        JsonNode node = root.get("references");
+        if (node == null || !node.isArray()) {
+            return List.of();
+        }
+        List<Reference> result = new ArrayList<>();
+        for (JsonNode item : node) {
+            if (!item.isObject()) {
+                continue;
+            }
+            String title = item.path("title").asText("").trim();
+            String file = item.path("file").asText("").trim();
+            if (!file.isEmpty()) {
+                result.add(new Reference(title, file));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 引用过滤：只保留知识库里<b>真实存在</b>的文件，且必须在 knowledge_base 目录下。
+     *
+     * <p>为什么要校验路径：模型可能编造一个不存在的文件名，甚至输出 {@code ../../etc/passwd}
+     * 这种内容。校验存在性可以让"编造引用"当场失效；校验目录前缀可以防止路径穿越。</p>
+     *
+     * <p>T-A-06 接入 RAG 之前，仓库里还没有 knowledge_base 目录，所以这里恒等于返回空列表 ——
+     * 契约要求的 {@code references: []} 就是这样保证的。</p>
+     *
+     * @param candidates 待校验的引用
+     * @return 真实存在且在知识库目录下的引用
+     */
+    private List<Reference> filterReferences(List<Reference> candidates) {
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        List<Reference> kept = new ArrayList<>();
+        for (Reference candidate : candidates) {
+            if (candidate == null || candidate.file() == null || candidate.file().isBlank()) {
+                continue;
+            }
+            Path path = Path.of(candidate.file()).normalize();
+            if (!path.startsWith(KNOWLEDGE_BASE_DIR)) {
+                log.warn("引用不在知识库目录内，已过滤：{}", candidate.file());
+                continue;
+            }
+            if (!Files.isRegularFile(path)) {
+                log.warn("引用文件不存在，已过滤：{}", candidate.file());
+                continue;
+            }
+            kept.add(new Reference(candidate.title() == null ? "" : candidate.title().trim(), candidate.file()));
+        }
+        return kept;
+    }
+
+    /**
+     * 宽容解析 JSON：先剥 ``` 代码围栏，再截第一个 { 到最后一个 }。
+     *
+     * @param raw 模型原始输出
+     * @return JSON 根节点；解析失败返回 null
+     */
+    private JsonNode parseJsonLoose(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String text = raw.trim();
+        if (text.startsWith("```")) {
+            int firstLineEnd = text.indexOf('\n');
+            if (firstLineEnd > 0) {
+                text = text.substring(firstLineEnd + 1);
+            }
+            int closing = text.lastIndexOf("```");
+            if (closing >= 0) {
+                text = text.substring(0, closing);
+            }
+            text = text.trim();
+        }
+        int start = text.indexOf('{');
+        int end = text.lastIndexOf('}');
+        if (start < 0 || end <= start) {
+            return null;
+        }
+        try {
+            return objectMapper.readTree(text.substring(start, end + 1));
+        } catch (JsonProcessingException parseException) {
+            log.warn("评分 JSON 解析失败：{}", parseException.getOriginalMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 渲染评分指令（把 QA 记录、岗位、要点填进模板）。
+     *
+     * @param positionName 岗位中文名
+     * @param positionId   岗位 id
+     * @param qaHistory    问答记录
+     * @return 渲染后的 user prompt
+     */
+    private String renderScoringPrompt(String positionName, String positionId, List<QaHistoryItem> qaHistory) {
+        Set<String> focus = positionService.findById(positionId)
+                .map(position -> Set.copyOf(position.focus()))
+                .orElse(Set.of());
+
+        StringBuilder history = new StringBuilder();
+        int index = 1;
+        for (QaHistoryItem item : qaHistory) {
+            Question question = questionBankService.findById(item.qid()).orElse(null);
+            String category = question == null ? "未知类型" : question.category();
+            history.append("题").append(index++).append("（").append(item.qid()).append("，")
+                    .append(category).append("）：").append(item.question()).append('\n');
+            if (question != null && !question.keyPoints().isEmpty()) {
+                // 把题库里的判分要点给模型看，打分才有依据（否则模型只能凭感觉）
+                history.append("  评分参考要点：").append(String.join(" / ", question.keyPoints())).append('\n');
+            }
+            history.append("  学生回答：").append(item.answer() == null || item.answer().isBlank() ? "（未作答）" : item.answer())
+                    .append('\n');
+            if (!item.followUps().isEmpty()) {
+                history.append("  追问：").append(String.join(" / ", item.followUps())).append('\n');
+            }
+            if (item.abandoned()) {
+                history.append("  （本题判定为放弃作答）").append('\n');
+            }
+            history.append('\n');
+        }
+
+        return scoringPromptTemplate
+                .replace("{{position}}", positionName)
+                .replace("{{focus}}", String.join("、", focus))
+                .replace("{{answered_count}}", String.valueOf(qaHistory.size()))
+                .replace("{{qa_history}}", history.toString().trim())
+                .replace("{{references}}", "（本次没有可用的知识库片段，references 请返回空数组）");
+    }
+
+    // ==========================================================
+    // 极小的文本工具
+    // ==========================================================
+
+    /**
+     * 把"并发与线程池"这类短语切成关键词（用与/和/斜杠/空格/顿号分隔）。
+     *
+     * @param phrase 短语
+     * @return 关键词列表（长度 ≥2 的才保留，避免"的""和"这种噪音）
+     */
+    private static List<String> tokenize(String phrase) {
+        if (phrase == null || phrase.isBlank()) {
+            return List.of();
+        }
+        List<String> tokens = new ArrayList<>();
+        for (String part : phrase.split("[与和/／、\\s]+")) {
+            String token = part.trim();
+            if (token.length() >= 2) {
+                tokens.add(token);
+            }
+        }
+        if (tokens.isEmpty()) {
+            tokens.add(phrase.trim());
+        }
+        return tokens;
+    }
+
+    /**
+     * 判断文本里是否出现关键词列表中的任意一个。
+     *
+     * @param text     待检查文本
+     * @param keywords 关键词
+     * @return true 表示命中
+     */
+    private static boolean containsAnyKeyword(String text, List<String> keywords) {
+        if (text == null || text.isBlank() || keywords.isEmpty()) {
+            return false;
+        }
+        for (String keyword : keywords) {
+            if (text.contains(keyword)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 统计子串出现次数（不重叠计数）。
+     *
+     * @param text 文本
+     * @param word 子串
+     * @return 次数
+     */
+    private static int countOccurrences(String text, String word) {
+        if (text == null || text.isEmpty() || word == null || word.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        int from = 0;
+        while (true) {
+            int index = text.indexOf(word, from);
+            if (index < 0) {
+                return count;
+            }
+            count++;
+            from = index + word.length();
+        }
+    }
+
+    /**
+     * 截断文本用于展示（超出加省略号）。
+     *
+     * @param text   原文
+     * @param maxLen 最大长度
+     * @return 截断后的文本
+     */
+    private static String abbreviate(String text, int maxLen) {
+        if (text == null) {
+            return "";
+        }
+        String singleLine = text.replaceAll("\\s+", " ").trim();
+        return singleLine.length() <= maxLen ? singleLine : singleLine.substring(0, maxLen) + "…";
+    }
+
+    /**
+     * 列表截断到最多 n 条。
+     *
+     * @param list 原列表
+     * @param max  最大条数
+     * @return 新列表
+     */
+    private static List<String> limit(List<String> list, int max) {
+        if (list == null) {
+            return List.of();
+        }
+        return list.size() <= max ? list : new ArrayList<>(list.subList(0, max));
+    }
+
+    /**
+     * 取岗位中文名，找不到退回 id。
+     *
+     * @param positionId 岗位 id
+     * @return 岗位名
+     */
+    private String positionNameOf(String positionId) {
+        return positionService.findById(positionId)
+                .map(PositionService.Position::name)
+                .orElse(positionId == null ? "" : positionId);
+    }
+
+    /**
+     * 从 classpath 读 Prompt 文件。
+     *
+     * @param path classpath 路径
+     * @return 内容；读不到返回 null
+     */
+    private static String readPrompt(String path) {
+        try (InputStream inputStream = ScoringService.class.getResourceAsStream(path)) {
+            if (inputStream == null) {
+                return null;
+            }
+            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException readException) {
+            return null;
+        }
+    }
+
+    /** scoring.md 缺失时的兜底指令（保证没有资源文件也能跑）。 */
+    private static final String DEFAULT_SCORING_PROMPT =
+            "岗位：{{position}}\n考察方向：{{focus}}\n共作答 {{answered_count}} 题：\n{{qa_history}}\n"
+            + "知识库片段：{{references}}\n"
+            + "只输出 JSON：{\"scores\":{\"correctness\":3.0,\"depth\":3.0,\"logic\":3.0,\"match\":3.0},"
+            + "\"highlights\":[],\"weaknesses\":[],\"suggestions\":[],\"references\":[]}";
+
+    /**
+     * @return 一场面试的总题数
+     */
+    public int getTotalQuestions() {
+        return totalQuestions;
+    }
+}

@@ -1,6 +1,7 @@
 package com.group.aiinterviewer.controller;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.group.aiinterviewer.model.Report;
 import com.group.aiinterviewer.service.InterviewService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -68,6 +69,28 @@ public class SessionController {
             @PathVariable("session_id") String sessionId,
             @Valid @RequestBody AnswerRequest request) {
         return interviewService.answer(sessionId, request.qid(), request.answerText());
+    }
+
+    /**
+     * 结束面试并生成报告（可能耗时几秒；幂等，重复调用返回缓存）。
+     *
+     * @param sessionId 会话 id
+     * @return 完整报告（字段见契约 2.2 节 ⑦）
+     */
+    @PostMapping("/api/session/{session_id}/finish")
+    public Report finish(@PathVariable("session_id") String sessionId) {
+        return interviewService.finish(sessionId);
+    }
+
+    /**
+     * 取报告（幂等，不会重复扣模型费用）。
+     *
+     * @param sessionId 会话 id
+     * @return 完整报告
+     */
+    @GetMapping("/api/session/{session_id}/report")
+    public Report report(@PathVariable("session_id") String sessionId) {
+        return interviewService.getReport(sessionId);
     }
 
     /**
