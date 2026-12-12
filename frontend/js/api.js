@@ -17,10 +17,10 @@ window.API = (function () {
      ============================================================ */
 
   /* 后端基础地址。方案 P(Python/FastAPI) 用 8000；方案 J(Java/Spring) 改成 http://localhost:8080 */
-  var API_BASE = "http://127.0.0.1:8000";
+var API_BASE = "http://10.234.184.141:8080";
 
   /* true = 用假数据（后端没上线的前 3 天）；false = 打真实后端 */
-  var USE_MOCK = true;
+var USE_MOCK = false;
 
   /* 假数据也加一点延迟，好让"思考中"的加载态看得见 */
   var MOCK_DELAY = 600;
