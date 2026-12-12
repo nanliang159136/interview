@@ -13,8 +13,6 @@ import com.group.aiinterviewer.model.Session;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -91,12 +89,21 @@ public class ScoringService {
     /** 从"3.5 分"这类脏字符串里抠数字。 */
     private static final Pattern NUMBER_PATTERN = Pattern.compile("-?\\d+(?:\\.\\d+)?");
 
-    /** 知识库根目录名（引用只允许指向它下面的真实文件）。 */
-    private static final String KNOWLEDGE_BASE_DIR = "knowledge_base";
+    /** 检索词里"学生答案"部分每题的截断长度：答案决定该补哪块知识，但太长会盖住题干。 */
+    private static final int QUERY_ANSWER_CHARS = 200;
+
+    /** 检索词总长上限（题干 + 答案拼起来的总量，防止 prompt 里塞进一整篇小作文）。 */
+    private static final int QUERY_MAX_CHARS = 1200;
+
+    /** 一次检索最多取几个片段（3 个足够，多了会把 {{references}} 撑爆）。 */
+    private static final int RETRIEVAL_TOP_K = 3;
 
     private final LlmService llmService;
     private final PositionService positionService;
     private final QuestionBankService questionBankService;
+
+    /** RAG 检索器：给 prompt 提供知识库片段，也给 references 做存在性校验。 */
+    private final RagService ragService;
 
     /** 一场面试的总题数（契约固定 8）。 */
     private final int totalQuestions;
@@ -112,15 +119,18 @@ public class ScoringService {
      * @param llmService          大模型出口（报告走 chatForReport：45s / 不重试 / 限长）
      * @param positionService     岗位服务（取岗位中文名与 focus）
      * @param questionBankService 题库（规则打分要用 key_points，Prompt 里也要带评分要点）
+     * @param ragService          RAG 检索（给 Prompt 补知识库片段、给 references 做存在性校验）
      * @param totalQuestions      总题数，来自 app.total-questions，默认 8
      */
     public ScoringService(LlmService llmService,
                           PositionService positionService,
                           QuestionBankService questionBankService,
+                          RagService ragService,
                           @Value("${app.total-questions:8}") int totalQuestions) {
         this.llmService = llmService;
         this.positionService = positionService;
         this.questionBankService = questionBankService;
+        this.ragService = ragService;
         this.totalQuestions = totalQuestions <= 0 ? 8 : totalQuestions;
 
         String template = readPrompt("/prompts/scoring.md");
@@ -949,36 +959,40 @@ public class ScoringService {
     }
 
     /**
-     * 引用过滤：只保留知识库里<b>真实存在</b>的文件，且必须在 knowledge_base 目录下。
+     * 引用过滤：只保留知识库里<b>真实存在</b>的文件，且同一篇文档只留一条。
      *
      * <p>为什么要校验路径：模型可能编造一个不存在的文件名，甚至输出 {@code ../../etc/passwd}
-     * 这种内容。校验存在性可以让"编造引用"当场失效；校验目录前缀可以防止路径穿越。</p>
+     * 这种内容。"文件必须真实存在"让编造的引用当场失效，"必须以 knowledge_base/ 开头"
+     * 防路径穿越 —— 这两条判断都交给 {@link RagService#referenceExists} 统一做，
+     * 因为只有它知道知识库根目录的绝对位置（用 {@code Path.of(file)} 相对工作目录判会失真）。</p>
      *
-     * <p>T-A-06 接入 RAG 之前，仓库里还没有 knowledge_base 目录，所以这里恒等于返回空列表 ——
-     * 契约要求的 {@code references: []} 就是这样保证的。</p>
+     * <p>为什么要去重：一场面试里同一个知识点可能命中同一篇文档的两个小节，
+     * 模型会把它们当两条引用返回，报告页上就是三条一模一样的文件名，很难看。
+     * 同一 {@code file} 只留第一次出现的那条，顺序保持不变。</p>
      *
      * @param candidates 待校验的引用
-     * @return 真实存在且在知识库目录下的引用
+     * @return 真实存在、去重后的引用
      */
     private List<Reference> filterReferences(List<Reference> candidates) {
         if (candidates.isEmpty()) {
             return List.of();
         }
         List<Reference> kept = new ArrayList<>();
+        Set<String> seenFiles = new HashSet<>();
         for (Reference candidate : candidates) {
             if (candidate == null || candidate.file() == null || candidate.file().isBlank()) {
                 continue;
             }
-            Path path = Path.of(candidate.file()).normalize();
-            if (!path.startsWith(KNOWLEDGE_BASE_DIR)) {
-                log.warn("引用不在知识库目录内，已过滤：{}", candidate.file());
+            String file = candidate.file().trim();
+            if (!ragService.referenceExists(file)) {
+                // 不存在的文件、越界路径、知识库未加载 —— 都在这里被拦掉（RagService 内部已打日志）
                 continue;
             }
-            if (!Files.isRegularFile(path)) {
-                log.warn("引用文件不存在，已过滤：{}", candidate.file());
+            if (!seenFiles.add(file)) {
+                log.debug("引用文件重复，已合并：{}", file);
                 continue;
             }
-            kept.add(new Reference(candidate.title() == null ? "" : candidate.title().trim(), candidate.file()));
+            kept.add(new Reference(candidate.title() == null ? "" : candidate.title().trim(), file));
         }
         return kept;
     }
@@ -1053,12 +1067,54 @@ public class ScoringService {
             history.append('\n');
         }
 
+        // RAG：用题干 + 学生答案去知识库找 3 个最相关片段，喂给模型当判分参考
+        List<RagService.Chunk> retrieved = ragService.retrieve(positionId, buildRetrievalQuery(qaHistory),
+                RETRIEVAL_TOP_K);
+        if (retrieved.isEmpty()) {
+            log.info("RAG 检索：position={} 未命中知识库片段（参数盘为空或知识库缺失），references 应为空数组", positionId);
+        } else {
+            log.info("RAG 检索：position={} 命中 {} 个片段，Top1={} / {}",
+                    positionId, retrieved.size(), retrieved.get(0).file(), retrieved.get(0).section());
+        }
+
         return scoringPromptTemplate
                 .replace("{{position}}", positionName)
                 .replace("{{focus}}", String.join("、", focus))
                 .replace("{{answered_count}}", String.valueOf(qaHistory.size()))
                 .replace("{{qa_history}}", history.toString().trim())
-                .replace("{{references}}", "（本次没有可用的知识库片段，references 请返回空数组）");
+                // 「没有片段」的兜底文案由 RagService 统一产出，本类不再自己写死一句
+                .replace("{{references}}", ragService.buildPromptBlock(retrieved));
+    }
+
+    /**
+     * 拼检索词：题干决定"考什么"，学生答案决定"该补哪块知识"，两者都要。
+     *
+     * <p><b>为什么答案要截到 200 字</b>：答案动辄几百字，拼长了会盖住题干 ——
+     * 检索就变成"按学生自己说过的词找资料"，而他答偏的题恰恰找不到本该考的那篇文档。
+     * 所以题干全保留、答案只取开头一段，整体再截 1200 字（prompt 容量有限）。
+     * 放弃作答的题不拼答案：那种题没有可分析的内容，只会引入噪音词。</p>
+     *
+     * @param qaHistory 问答记录
+     * @return 检索词（永不为 null）
+     */
+    private static String buildRetrievalQuery(List<QaHistoryItem> qaHistory) {
+        StringBuilder query = new StringBuilder();
+        for (QaHistoryItem item : qaHistory) {
+            if (item.question() != null && !item.question().isBlank()) {
+                query.append(item.question()).append(' ');
+            }
+        }
+        for (QaHistoryItem item : qaHistory) {
+            if (item.abandoned() || item.answer() == null || item.answer().isBlank()) {
+                continue;
+            }
+            String answer = item.answer().trim();
+            query.append(answer.length() <= QUERY_ANSWER_CHARS
+                    ? answer
+                    : answer.substring(0, QUERY_ANSWER_CHARS)).append(' ');
+        }
+        String text = query.toString().trim();
+        return text.length() <= QUERY_MAX_CHARS ? text : text.substring(0, QUERY_MAX_CHARS);
     }
 
     // ==========================================================

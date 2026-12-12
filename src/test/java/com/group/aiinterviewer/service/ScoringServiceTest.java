@@ -33,13 +33,18 @@ class ScoringServiceTest {
 
     /**
      * 构造一套真实依赖（题库走 classpath 兜底，不会受 B 的题库影响）。
+     *
+     * <p>知识库指向一个不存在的临时目录：本类测的是"模型输出 → 合法报告"的二次校验，
+     * 检索恒为空、{@code referenceExists} 恒为 false，这样原有的 18 个断言一个字都不用改
+     * （{@code references} 本来就该是 []）。</p>
      */
     @BeforeEach
     void setUp() {
         questionBankService = new QuestionBankService("./data-dir-must-not-exist");
         PositionService positionService = new PositionService();
         LlmService llmService = new LlmService("", "https://api.deepseek.com", "deepseek-chat");
-        scoringService = new ScoringService(llmService, positionService, questionBankService, 8);
+        RagService ragService = new RagService("./knowledge-base-must-not-exist");
+        scoringService = new ScoringService(llmService, positionService, questionBankService, ragService, 8);
     }
 
     // ==========================================================

@@ -50,7 +50,11 @@ class InterviewServiceTest {
         // 这个 LlmService 没配 Key，一旦被调用就会抛 LLM_UNAVAILABLE；
         // 规则分支的测试用"假决策器"顶替模型，所以它不会被真正调用。
         LlmService llmService = new LlmService("", "https://api.deepseek.com", "deepseek-chat");
-        ScoringService scoringService = new ScoringService(llmService, positionService, questionBankService, 8);
+        // 知识库故意指向一个不存在的目录：本类测的是决策规则，不需要 RAG 参与，
+        // 同时顺带保证"知识库缺失不能影响面试主流程"
+        RagService ragService = new RagService(tempDir.resolve("knowledge_base").toString());
+        ScoringService scoringService = new ScoringService(
+                llmService, positionService, questionBankService, ragService, 8);
         interviewService = new InterviewService(
                 questionBankService, sessionStore, positionService, llmService, scoringService, 8);
     }
