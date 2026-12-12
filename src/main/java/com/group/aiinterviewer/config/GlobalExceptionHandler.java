@@ -15,6 +15,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -135,6 +136,26 @@ public class GlobalExceptionHandler {
                 exception.getMessage());
         return buildError(HttpStatus.METHOD_NOT_ALLOWED, CODE_INVALID_INPUT,
                 "该接口不支持 " + request.getMethod() + " 请求，请查看 /docs 获取正确的调用方式");
+    }
+
+    /**
+     * 上传文件超过容器限制（{@code spring.servlet.multipart.max-file-size}）。
+     *
+     * <p>为什么要单独处理：这个异常是 Servlet 容器在<b>解析表单之前</b>就抛出来的，
+     * 业务层的"音频不能超过 10MB"那条校验根本轮不到执行。不接住的话它会掉进
+     * {@link #handleUnexpected} 变成 500 —— 用户只是在录了一段特别长的语音，却被告诉"服务开小差了"。</p>
+     *
+     * @param exception 上传超限异常
+     * @param request   当前请求
+     * @return 400 INVALID_INPUT
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleUploadTooLarge(MaxUploadSizeExceededException exception,
+                                                        HttpServletRequest request) {
+        log.warn("上传文件过大 {} {} -> {}", request.getMethod(), request.getRequestURI(),
+                exception.getMessage());
+        return buildError(HttpStatus.BAD_REQUEST, CODE_INVALID_INPUT,
+                "上传文件过大：音频不能超过 10MB（约 5 分钟），请录短一点或改用文字作答");
     }
 
     /**

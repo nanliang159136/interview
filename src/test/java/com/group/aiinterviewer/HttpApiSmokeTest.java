@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -12,7 +13,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.group.aiinterviewer.service.AudioTranscoder;
 import com.group.aiinterviewer.service.LlmService;
+import com.group.aiinterviewer.service.asr.AsrProvider;
+import com.group.aiinterviewer.service.asr.QwenAsrProvider;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -20,17 +24,23 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * HTTP 层冒烟测试：六个接口 + 错误处理 + 幂等 —— <b>真正发 HTTP 请求，但模型是假的</b>。
+ * HTTP 层冒烟测试：七个接口（含 T-A-07 的 {@code POST /api/asr}）+ 错误处理 + 幂等
+ * —— <b>真正发 HTTP 请求，但模型是假的</b>。
  *
  * <p>解决的问题：前面的单测都在测 service 内部（{@code decide}、{@code normalizeReport}），
  * 但"接口到底还通不通"是另一类问题：字段名拼错、注解漏了、异常没被全局处理器接住、
@@ -434,8 +444,408 @@ class HttpApiSmokeTest {
     }
 
     // ==========================================================
+    // 24~28：语音识别 POST /api/asr（T-A-07）
+    //
+    // 这一段的口径：语音是"可选增强"，文字作答才是主路径。
+    // 所以这里的重点不是"能识别出字"（那要等 Key），而是
+    // "任何一条坏路径都不会变成 500，提示语都能指导用户改用文字"。
+    // ==========================================================
+
+    @Test
+    @DisplayName("POST /api/asr 没带 audio 字段 → 400 INVALID_INPUT（不是 500）")
+    void asrWithoutFileIsBadRequest() throws Exception {
+        assertError(multipartPost("/api/asr"), 400, "INVALID_INPUT");
+    }
+
+    @Test
+    @DisplayName("POST /api/asr 传了空文件 → 400 INVALID_INPUT")
+    void asrWithEmptyFileIsBadRequest() throws Exception {
+        MockMultipartFile empty = new MockMultipartFile("audio", "empty.webm",
+                "audio/webm", new byte[0]);
+
+        assertError(multipartPost("/api/asr").file(empty), 400, "INVALID_INPUT");
+    }
+
+    @Test
+    @DisplayName("POST /api/asr 超过 10MB → 400 INVALID_INPUT，提示语写明上限")
+    void asrWithTooLargeFileIsBadRequest() throws Exception {
+        // 11MB 假数据：不追求是合法音频，这条只验"大小闸门在转码之前"
+        byte[] tooLarge = new byte[11 * 1024 * 1024];
+        MockMultipartFile file = new MockMultipartFile("audio", "big.webm",
+                "audio/webm", tooLarge);
+
+        JsonNode body = errorBody(multipartPost("/api/asr").file(file), 400);
+
+        assertEquals("INVALID_INPUT", body.get("error").get("code").asText());
+        assertTrue(body.get("error").get("message").asText().contains("10MB"),
+                "要告诉用户上限是多少，实际=" + body.get("error").get("message").asText());
+    }
+
+    @Test
+    @DisplayName("POST /api/asr 没配 Key（默认环境）→ 503 ASR_UNAVAILABLE + 契约原文 message")
+    void asrWithoutKeyIs503WithContractMessage() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("audio", "a.webm",
+                "audio/webm", "fake-webm-bytes".getBytes(StandardCharsets.UTF_8));
+
+        JsonNode body = errorBody(multipartPost("/api/asr").file(file), 503);
+
+        assertEquals("ASR_UNAVAILABLE", body.get("error").get("code").asText());
+        // 这句话是契约钉死的，前端按它弹提示 —— 必须逐字相同，一个字都不能改
+        assertEquals("语音识别服务未配置，请使用文字作答", body.get("error").get("message").asText(),
+                "契约原文，不许改字，实际=" + body.get("error").get("message").asText());
+    }
+
+    @Test
+    @DisplayName("GET /api/asr（方法不对）→ 405 INVALID_INPUT，不是 500")
+    void getAsrIs405() throws Exception {
+        assertError(get("/api/asr"), 405, "INVALID_INPUT");
+    }
+
+    /**
+     * 降级路径：<b>配了 Key，但这台机器上没有 ffmpeg</b>。
+     *
+     * <p>这是最容易被写成 500 的一条：为了验证它，必须让 {@code AudioTranscoder}
+     * 真的处于"找不到 ffmpeg"的状态（候选列表为空），而不是靠 mock 假装 ——
+     * 所以这里用 {@code @TestConfiguration} 换掉那个 Bean，其余全是真实代码。</p>
+     *
+     * <p>为什么单独开一个 Spring 上下文：{@code asr.api-key} 必须是"有值"的，
+     * 否则请求会停在"未配置"那一步，根本走不到转码。</p>
+     */
+    @Nested
+    @SpringBootTest(
+            webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+            properties = {
+                    "app.sessions-dir=./target/smoke-sessions",
+                    "asr.api-key=test-key-for-smoke-test"})
+    @AutoConfigureMockMvc
+    class AsrWithoutFfmpeg {
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @Autowired
+        private ObjectMapper objectMapper;
+
+        @Test
+        @DisplayName("配了 Key 但 ffmpeg 不可用 + 上传 webm → 503 转码工具不可用（不是 500）")
+        void webmWithoutFfmpegIs503() throws Exception {
+            MockMultipartFile file = new MockMultipartFile("audio", "a.webm",
+                    "audio/webm", "fake-webm-bytes".getBytes(StandardCharsets.UTF_8));
+
+            MvcResult result = mockMvc.perform(multipartPost("/api/asr").file(file)).andReturn();
+            String raw = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+            assertEquals(503, result.getResponse().getStatus(),
+                    "ffmpeg 缺失属于「服务暂时不可用」，不是我们的 bug（500），实际 body=" + raw);
+            JsonNode body = objectMapper.readTree(raw);
+            assertEquals("ASR_UNAVAILABLE", body.get("error").get("code").asText());
+            assertEquals("语音转码工具不可用，请使用文字作答", body.get("error").get("message").asText(),
+                    "这条提示语和「未配置」要分开，运维才知道该去装 ffmpeg 而不是配 Key");
+        }
+
+        /**
+         * 把真实的 {@code AudioTranscoder} 换成一个"候选列表为空"的实例。
+         *
+         * @return 永远解析不到 ffmpeg 的转码器
+         */
+        @TestConfiguration
+        static class NoFfmpegAvailable {
+
+            @Bean
+            @Primary
+            AudioTranscoder noFfmpegTranscoder() {
+                // 候选列表为空 + 不探测 PATH：这才是"这台机器上没有 ffmpeg"的真实状态
+                return new AudioTranscoder("", List.of());
+            }
+        }
+    }
+
+    /**
+     * 正向路径（用假厂商）：<b>有 Key、ffmpeg 不缺、输入本来就是 16kHz WAV</b>。
+     *
+     * <p>这里故意上传 WAV 而不是 webm：{@code AudioTranscoder} 认出 RIFF/WAVE 头就<b>跳过转码</b>，
+     * 于是这条用例不依赖本机装没装 ffmpeg，离线/换机器都能跑。
+     * 同时它钉住了两件容易写错的事：① 响应体是 {@code {"text","duration_ms"}} 两个键；
+     * ② {@code duration_ms} 是<b>音频时长</b>（3 秒 = 3000），不是服务端处理耗时。</p>
+     */
+    @Nested
+    @SpringBootTest(
+            webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+            properties = {
+                    "app.sessions-dir=./target/smoke-sessions",
+                    "asr.api-key=test-key-for-smoke-test"})
+    @AutoConfigureMockMvc
+    class AsrRecognizesWav {
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @Autowired
+        private ObjectMapper objectMapper;
+
+        @MockBean
+        private AsrProvider asrProvider;
+
+        @Test
+        @DisplayName("配了 Key + 上传 3 秒 WAV → 200，恰好两个键，duration_ms=3000")
+        void threeSecondWavReturnsTextAndDuration() throws Exception {
+            when(asrProvider.recognize(any())).thenReturn("这是一段测试语音的识别结果");
+            MockMultipartFile wav = new MockMultipartFile("audio", "a.wav",
+                    "audio/wav", silentWav(3));
+
+            MvcResult result = mockMvc.perform(multipartPost("/api/asr").file(wav)).andReturn();
+            String raw = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+            assertEquals(200, result.getResponse().getStatus(), "期望 200，实际 body=" + raw);
+            JsonNode body = objectMapper.readTree(raw);
+
+            assertEquals(Set.of("text", "duration_ms"), fieldNames(body),
+                    "响应体只能有契约约定的两个键，实际=" + fieldNames(body));
+            assertEquals("这是一段测试语音的识别结果", body.get("text").asText());
+            assertEquals(3000L, body.get("duration_ms").asLong(),
+                    "duration_ms 是音频时长（3 秒），不是处理耗时");
+            // 键顺序也要钉住：duration_ms 在 text 后面（前端按顺序渲染不受影响，但契约就是契约）
+            assertEquals("text", body.fieldNames().next());
+        }
+    }
+
+    /**
+     * 百炼真实现（{@code QwenAsrProvider}）的五个分支：<b>不发一次真实请求</b>。
+     *
+     * <p>怎么做到的：{@code QwenAsrProvider} 把"发 HTTP"单拎成了 protected 的 {@code callApi}，
+     * 这里用一个匿名/子类覆盖它返回假响应即可 —— 不引 mock HTTP server、不加依赖、离线可跑。
+     * 走完整的 HTTP → Service → Provider → 解析 链路，所以断言的是<b>真实状态码</b>，
+     * 不是"某个方法返回了某个值"。</p>
+     */
+    @Nested
+    @SpringBootTest(
+            webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+            properties = {
+                    "app.sessions-dir=./target/smoke-sessions",
+                    "asr.api-key=sk-test-fake-key-for-smoke"})
+    @AutoConfigureMockMvc
+    class QwenAsrProviderBranches {
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @Autowired
+        private ObjectMapper objectMapper;
+
+        @Autowired
+        private StubQwenAsrProvider stubProvider;
+
+        @Test
+        @DisplayName("百炼 200 但 content 是空数组（静音）→ 200 + text 为空串，不是 503")
+        void qwenProviderEmptyContentReturnsEmptyText() throws Exception {
+            stubProvider.respondWith(200, """
+                    {"output":{"choices":[{"finish_reason":"stop",
+                     "message":{"content":[],"role":"assistant"}}]},
+                     "usage":{"audio_tokens":75,"seconds":3,"total_tokens":75},
+                     "request_id":"81382fc5-test"}
+                    """);
+
+            JsonNode body = uploadWav(3);
+
+            assertTrue(body.get("text").isTextual(), "text 必须是字符串，实际=" + body);
+            assertEquals("", body.get("text").asText(), "没有语音时应该是空串，不是错误也不是 503");
+            assertEquals(3000L, body.get("duration_ms").asLong(), "时长照常返回");
+        }
+
+        @Test
+        @DisplayName("百炼 401 → 503 ASR_UNAVAILABLE，message 指向 ASR_API_KEY（不是 500）")
+        void qwenProviderAuthFailureIs503() throws Exception {
+            stubProvider.respondWith(401, """
+                    {"code":"InvalidApiKey","message":"Invalid API-key provided.",
+                     "request_id":"auth-test"}
+                    """);
+
+            JsonNode body = uploadWavExpecting(503, 2);
+
+            assertEquals("ASR_UNAVAILABLE", body.get("error").get("code").asText());
+            assertTrue(body.get("error").get("message").asText().contains("ASR_API_KEY"),
+                    "鉴权失败要告诉运维去查哪个变量，实际=" + body.get("error").get("message").asText());
+        }
+
+        @Test
+        @DisplayName("百炼 200 但返回 HTML（网关错误页）→ 503，不是 500")
+        void qwenProviderGarbageJsonIs503() throws Exception {
+            stubProvider.respondWith(200, "<html><body><h1>502 Bad Gateway</h1></body></html>");
+
+            JsonNode body = uploadWavExpecting(503, 2);
+
+            assertEquals("ASR_UNAVAILABLE", body.get("error").get("code").asText());
+        }
+
+        @Test
+        @DisplayName("音频超过 200 秒 → 400 INVALID_INPUT（用户改一改就能过，不是服务挂了）")
+        void qwenProviderOverlongAudioIs400() throws Exception {
+            // 201 秒 = 201 × 32000 字节 ≈ 6.4MB，远小于 10MB 上传上限，所以能走到"时长闸门"这一层
+            MockMultipartFile tooLong = new MockMultipartFile("audio", "long.wav",
+                    "audio/wav", silentWav(201));
+
+            JsonNode body = upload(tooLong, 400);
+
+            assertEquals("INVALID_INPUT", body.get("error").get("code").asText(),
+                    "音频太长是入参问题（400），不是服务不可用（503）");
+            assertTrue(body.get("error").get("message").asText().contains("请分段作答"),
+                    "要告诉用户怎么办，实际=" + body.get("error").get("message").asText());
+        }
+
+        @Test
+        @DisplayName("百炼 200 且有文字 → 200，text 等于原文，键集合恰为 {text, duration_ms}")
+        void qwenProviderReturnsRecognizedText() throws Exception {
+            stubProvider.respondWith(200, """
+                    {"output":{"choices":[{"finish_reason":"stop",
+                     "message":{"content":[{"text":"欢迎使用阿里云。"}],"role":"assistant"}}]},
+                     "usage":{"audio_tokens":75,"seconds":3,"total_tokens":75},
+                     "request_id":"ok-test"}
+                    """);
+
+            JsonNode body = uploadWav(3);
+
+            assertEquals("欢迎使用阿里云。", body.get("text").asText());
+            assertEquals(Set.of("text", "duration_ms"), fieldNames(body),
+                    "响应体只能有契约约定的两个键，实际=" + fieldNames(body));
+            assertEquals(3000L, body.get("duration_ms").asLong());
+        }
+
+        /**
+         * 上传一段 3 秒静音 WAV，断言 200 并返回 body。
+         *
+         * @param seconds 秒数
+         * @return 响应 JSON
+         */
+        private JsonNode uploadWav(int seconds) throws Exception {
+            return upload(new MockMultipartFile("audio", "a.wav", "audio/wav", silentWav(seconds)), 200);
+        }
+
+        /**
+         * 上传一段静音 WAV，断言指定状态码并返回 body。
+         *
+         * @param status  期望状态码
+         * @param seconds 秒数
+         * @return 响应 JSON
+         */
+        private JsonNode uploadWavExpecting(int status, int seconds) throws Exception {
+            return upload(new MockMultipartFile("audio", "a.wav", "audio/wav", silentWav(seconds)), status);
+        }
+
+        /**
+         * 发一次语音上传并断言状态码。
+         *
+         * @param file   表单文件
+         * @param status 期望状态码
+         * @return 响应 JSON
+         */
+        private JsonNode upload(MockMultipartFile file, int status) throws Exception {
+            MvcResult result = mockMvc.perform(multipartPost("/api/asr").file(file)).andReturn();
+            String raw = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertEquals(status, result.getResponse().getStatus(),
+                    "期望 " + status + "，实际 body=" + raw);
+            return objectMapper.readTree(raw);
+        }
+
+        /**
+         * 把真实的 {@code QwenAsrProvider} 换成一个"HTTP 出口可编程"的子类。
+         *
+         * @return 桩实现
+         */
+        @TestConfiguration
+        static class StubQwenConfiguration {
+
+            @Bean
+            @Primary
+            StubQwenAsrProvider stubQwenAsrProvider() {
+                return new StubQwenAsrProvider();
+            }
+        }
+    }
+
+    /**
+     * 桩：不发真实 HTTP，{@code callApi} 直接返回测试指定的响应。
+     *
+     * <p>继承的是<b>真类</b>，所以请求体构造、时长闸门、响应解析、异常翻译全是真的，
+     * 只有"最后一次 socket 通信"被换掉 —— 这正是我们想隔离的东西（不该在单测里花钱调云）。</p>
+     */
+    static class StubQwenAsrProvider extends QwenAsrProvider {
+
+        /** 下一次 {@code callApi} 要返回的假响应（volatile：写线程与请求线程不同）。 */
+        private volatile QwenAsrProvider.ApiResponse next =
+                new QwenAsrProvider.ApiResponse(200, "{}");
+
+        StubQwenAsrProvider() {
+            super("sk-test-fake-key-for-smoke", "qwen3-asr-flash", "https://stub.invalid", false);
+        }
+
+        /**
+         * 设定下一次调用返回什么。
+         *
+         * @param status HTTP 状态码
+         * @param body   响应体
+         */
+        void respondWith(int status, String body) {
+            this.next = new QwenAsrProvider.ApiResponse(status, body);
+        }
+
+        @Override
+        protected QwenAsrProvider.ApiResponse callApi(String json) {
+            return next;
+        }
+    }
+
+    // ==========================================================
     // 测试辅助
     // ==========================================================
+
+    /**
+     * 构造一个 multipart 请求（语音识别专用）。
+     *
+     * <p>返回类型必须是 {@code MockMultipartHttpServletRequestBuilder}：
+     * {@code .file(...)} 只定义在这个子类上，写成父类类型会编译不过。</p>
+     *
+     * @param url 接口路径
+     * @return 请求构造器（后续用 {@code .file(...)} 挂文件）
+     */
+    private static org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder
+            multipartPost(String url) {
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .multipart(java.net.URI.create(url));
+    }
+
+    /**
+     * 造一段 16kHz / 单声道 / 16bit 的静音 WAV（不依赖 ffmpeg）。
+     *
+     * <p>为什么自己拼字节而不是塞个二进制文件：要能在任何机器上离线跑，
+     * 且"时长必须精确等于 N 秒"这件事只有自己拼才敢断言。</p>
+     *
+     * @param seconds 秒数
+     * @return 完整的 WAV 字节（44 字节头 + 纯 PCM 数据）
+     */
+    private static byte[] silentWav(int seconds) {
+        int sampleRate = 16000;
+        int channels = 1;
+        int bytesPerSample = 2;
+        int dataBytes = sampleRate * channels * bytesPerSample * seconds;
+        byte[] wav = new byte[44 + dataBytes];
+        java.nio.ByteBuffer buffer = java.nio.ByteBuffer.wrap(wav)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        buffer.put("RIFF".getBytes(StandardCharsets.US_ASCII));
+        buffer.putInt(36 + dataBytes);
+        buffer.put("WAVE".getBytes(StandardCharsets.US_ASCII));
+        buffer.put("fmt ".getBytes(StandardCharsets.US_ASCII));
+        buffer.putInt(16);                          // fmt chunk 长度
+        buffer.putShort((short) 1);                 // PCM
+        buffer.putShort((short) channels);
+        buffer.putInt(sampleRate);
+        buffer.putInt(sampleRate * channels * bytesPerSample);  // 字节率
+        buffer.putShort((short) (channels * bytesPerSample));   // 块对齐
+        buffer.putShort((short) 16);                // 位深
+        buffer.put("data".getBytes(StandardCharsets.US_ASCII));
+        buffer.putInt(dataBytes);
+        // 采样点全 0 = 静音，时长仍严格等于 seconds 秒
+        return wav;
+    }
 
     /**
      * 发请求并断言 200，返回 JSON body。
