@@ -10,7 +10,10 @@ logs/
 target/
 
 # 第三方可执行文件（ffmpeg 42MB，不进仓库；答辩机器上已就位 tools/ffmpeg.exe）
-tools/
+# 注意只忽略可执行文件本身：tools/ 下的 Python 校验脚本（check_data.py 等）需要提交
+tools/*.exe
+tools/ffmpeg*
+tools/*.dll
 
 # Java 编译产物（GitHub 官方 Java 模板，保留）
 *.class
