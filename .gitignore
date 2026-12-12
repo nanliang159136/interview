@@ -1,24 +1,40 @@
-# Compiled class file
+# ===================== 项目敏感文件（最高优先级）=====================
+# 本地密钥文件：绝对不能提交，一旦推到 GitHub 等于公开泄露 API Key
+.env
+
+# 运行期数据与会话记录：不能提交，属于每台机器本地状态
+sessions/
+logs/
+
+# ===================== 编译产物 =====================
+target/
+
+# Java 编译产物（GitHub 官方 Java 模板，保留）
 *.class
-
-# Log file
-*.log
-
-# BlueJ files
-*.ctxt
-
-# Mobile Tools for Java (J2ME)
-.mtj.tmp/
-
-# Package Files #
 *.jar
 *.war
 *.nar
 *.ear
+
+# 压缩包
 *.zip
 *.tar.gz
 *.rar
 
-# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
+# JVM 崩溃日志
 hs_err_pid*
 replay_pid*
+
+# ===================== 日志 =====================
+*.log
+
+# ===================== IDE =====================
+.idea/
+*.iml
+
+# ===================== 其他（GitHub 模板保留）=====================
+# BlueJ 文件
+*.ctxt
+
+# Mobile Tools for Java (J2ME)
+.mtj.tmp/
