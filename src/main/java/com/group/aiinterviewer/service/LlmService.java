@@ -58,7 +58,27 @@ public class LlmService {
     private static final int MAX_RETRIES = 2;
 
     /** /api/ping 探测用的超时时间：必须很短，不能拖慢健康检查。 */
-    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(1);
+    /**
+     * 探活超时。
+     *
+     * <p>早先设的是 1 秒，实测百炼的 {@code /models} 正常只要 0.2 秒左右。但网络稍有抖动
+     * （WiFi 波动、同时有别的请求在跑、DNS 冷启动）就会超过 1 秒，首页状态条随即跳出
+     * 「AI 服务异常」—— 而模型其实完全可用。这种<b>误报比真故障更烦人</b>，
+     * 所以放宽到 5 秒。</p>
+     */
+    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(5);
+
+    /** 探活成功的缓存时长：这期间重复调 ping 直接复用结果，不再打网络。 */
+    private static final long PROBE_CACHE_OK_MS = 120_000L;
+
+    /** 探活失败的缓存时长：留短一点，网络恢复后能较快自愈。 */
+    private static final long PROBE_CACHE_FAIL_MS = 15_000L;
+
+    /** 上次探活的结果（成功为 true）。volatile 因为 ping 可能被多个请求线程同时调用。 */
+    private volatile boolean lastProbeOk = false;
+
+    /** 上次探活的时刻，单位毫秒；0 表示还没探过。 */
+    private volatile long lastProbeAtMillis = 0L;
 
     /**
      * 报告生成专用超时：45 秒。
@@ -360,6 +380,15 @@ public class LlmService {
         if (apiKey.isBlank()) {
             return false;
         }
+
+        // 结果缓存：首页每次刷新、前端每次轮询都会打到这里，没必要每次都真发一次 HTTP。
+        // 成功缓存久（模型可用这件事不会一秒一变），失败缓存短（网络恢复后要能尽快好转）。
+        long now = System.currentTimeMillis();
+        long ttl = lastProbeOk ? PROBE_CACHE_OK_MS : PROBE_CACHE_FAIL_MS;
+        if (lastProbeAtMillis > 0 && now - lastProbeAtMillis < ttl) {
+            return lastProbeOk;
+        }
+
         try {
             HttpRequest probe = HttpRequest.newBuilder(endpoint("/models"))
                     .timeout(PROBE_TIMEOUT)
@@ -371,10 +400,14 @@ public class LlmService {
             if (!ok) {
                 log.debug("大模型探活返回 HTTP {}，判定为不可用", response.statusCode());
             }
+            lastProbeOk = ok;
+            lastProbeAtMillis = now;
             return ok;
         } catch (Exception probeException) {
             // 超时 / DNS 失败 / 401 等一律视为不可用，不向外抛
             log.debug("大模型探活失败：{}", probeException.toString());
+            lastProbeOk = false;
+            lastProbeAtMillis = now;
             return false;
         }
     }
