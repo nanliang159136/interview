@@ -76,6 +76,16 @@ public class InterviewService {
     /** 追问判断的温度：稍高一点让追问更灵活（评分才需要低温稳定）。 */
     private static final double FOLLOW_UP_TEMPERATURE = 0.8;
 
+    /**
+     * 单次作答的字数上限。
+     *
+     * <p>为什么要有上限：作答文本会被拼进追问判断和评分报告的 prompt（还带 200 字答案进检索词）。
+     * 前端如果误把整篇文章传进来（粘错、或者恶意刷），一次请求就能把 prompt 撑爆，
+     * 直接导致模型超时、token 费用飙升，日志也会被几万字刷满。
+     * 10000 字对学生口述式作答已经非常宽松（正常人一分钟说 200 字左右）。</p>
+     */
+    private static final int MAX_ANSWER_LENGTH = 10_000;
+
     /** 追问判断输出的固定错误码文案（解析失败时用）。 */
     private static final String DEGRADED_FEEDBACK = DEFAULT_FEEDBACK_NEXT_QUESTION;
 
@@ -214,6 +224,12 @@ public class InterviewService {
      * @return 作答结果
      */
     public AnswerResult answer(String sessionId, String qid, String answerText) {
+        // 先验入参长度：太长的作答会把 prompt 和日志撑爆，属于"请求本身不合法"，优先于会话查找
+        if (answerText != null && answerText.length() > MAX_ANSWER_LENGTH) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT",
+                    "作答文本过长（上限 " + MAX_ANSWER_LENGTH + " 字），请精简后再提交");
+        }
+
         Session session = sessionStore.getOrThrow(sessionId);
 
         // qid 必须在题库里，否则是前端传错了（404 QUESTION_NOT_FOUND）

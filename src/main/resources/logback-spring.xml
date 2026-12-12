@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  日志配置（T-A-08）。
+
+  解决的问题：原来只有控制台输出，服务一关日志就没了。
+  答辩现场如果评委问"昨天那次报错是什么原因"，没有任何东西可查。
+  所以这里加一个落盘 + 轮转的文件 appender，同时<b>保留控制台</b>（投屏演示要看日志滚动）。
+
+  为什么文件名是 logback-spring.xml 而不是 logback.xml：
+  Spring Boot 只会把 logback-spring.xml 当"Spring 配置"加载（能识别 springProfile 等扩展），
+  logback.xml 会被 Logback 自己提前接管，反而拿不到 Spring 的环境信息。
+
+  为什么不写 logging.file.name 这类 properties：
+  两处配置同一个文件会互相覆盖，排查时根本说不清"到底哪份生效"。日志相关的一切只放在这里。
+-->
+<configuration>
+
+    <!-- 日志目录：已被 .gitignore 忽略（第 7 行 logs/），不会污染提交 -->
+    <property name="LOG_DIR" value="logs"/>
+
+    <!-- 控制台：短时间戳，投屏时一屏能看更多行 -->
+    <property name="CONSOLE_PATTERN" value="%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"/>
+    <!-- 文件：带完整日期，事后翻日志不用猜是哪天 -->
+    <property name="FILE_PATTERN" value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${CONSOLE_PATTERN}</pattern>
+        </encoder>
+    </appender>
+
+    <!--
+      滚动文件：单文件超过 10MB 就切一个（.0 .1 .2 ...），按天保留 7 份，总量封顶 100MB。
+      这样即使在线跑一个月，磁盘占用也不会失控 —— 这是"能被部署"的最低要求。
+    -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/app.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/app.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>7</maxHistory>
+            <totalSizeCap>100MB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${FILE_PATTERN}</pattern>
+        </encoder>
+    </appender>
+
+    <!--
+      com.group.aiinterviewer 保持 INFO：RagService 里逐条 hits/score 是 DEBUG，
+      默认不放开（一次报告 3 行，比赛现场用不上）；要看时在 application.properties 里
+      临时加一行 logging.level.com.group.aiinterviewer.service.RagService=DEBUG 即可。
+    -->
+    <logger name="com.group.aiinterviewer" level="INFO"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+
+</configuration>
