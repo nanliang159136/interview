@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-12",
+  "questions": [
+    {
+      "id": "JB-T-001",
+      "position": "java-backend",
+      "category": "技术知识",
+      "difficulty": 2,
+      "question": "HashMap 与 ConcurrentHashMap 的区别？",
+      "key_points": ["线程安全", "CAS 与 synchronized", "扩容机制", "使用场景"],
+      "follow_ups": ["高并发下你会怎么选？为什么？"],
+      "good_answer": "HashMap 非线程安全，多线程写入可能丢数据甚至死循环；ConcurrentHashMap 通过 CAS 加桶级别 synchronized 保证线程安全，扩容时支持多线程协助迁移，适合读多写多的并发场景。",
+      "tags": ["Java 基础", "并发与线程池"]
+    },
+    {
+      "id": "JB-T-002",
+      "position": "java-backend",
+      "category": "技术知识",
+      "difficulty": 2,
+      "question": "JVM 的内存区域是怎么划分的？",
+      "key_points": ["程序计数器", "虚拟机栈", "堆", "方法区/元空间"],
+      "follow_ups": ["什么情况下会抛 OutOfMemoryError？"],
+      "good_answer": "线程私有的有程序计数器、虚拟机栈、本地方法栈；线程共享的有堆和方法区（JDK 8 之后是元空间）。堆里分新生代和老年代，对象一般先在 Eden 分配。",
+      "tags": ["JVM", "Java 基础"]
+    },
+    {
+      "id": "JB-P-001",
+      "position": "java-backend",
+      "category": "项目经历深挖",
+      "difficulty": 2,
+      "question": "挑一个你做过的最有技术含量的项目，讲讲你负责的部分和遇到的最大困难。",
+      "key_points": ["项目背景与规模", "本人职责边界", "技术难点", "解决过程与结果"],
+      "follow_ups": ["这个方案还有别的选择吗？为什么选它而不是另一种？"],
+      "good_answer": "先说清项目做了什么、多大体量，再讲我负责的模块，然后聚焦一个具体难点（比如接口响应慢），说明排查过程、最终方案和量化结果。",
+      "tags": ["系统设计"]
+    },
+    {
+      "id": "JB-S-001",
+      "position": "java-backend",
+      "category": "场景题",
+      "difficulty": 3,
+      "question": "线上接口突然变慢，QPS 没变但响应时间从 50ms 涨到 2s，你会怎么排查？",
+      "key_points": ["监控与日志定位", "数据库慢查询", "连接池与线程池", "GC 与下游依赖"],
+      "follow_ups": ["如果怀疑是 GC 导致的，你下一步会做什么？"],
+      "good_answer": "先看监控确认是全局还是单接口，再按链路查：数据库有没有慢查询、连接池是否被打满、线程池队列是否堆积、GC 日志有没有长时间停顿，最后看下游依赖的耗时。",
+      "tags": ["系统设计", "JVM"]
+    },
+    {
+      "id": "JB-B-001",
+      "position": "java-backend",
+      "category": "行为题",
+      "difficulty": 1,
+      "question": "讲一次你和同学在项目里意见不一致的经历，最后是怎么解决的？",
+      "key_points": ["具体情境", "分歧点", "你的沟通动作", "最终结果与反思"],
+      "follow_ups": ["如果重来一次，你会怎么做得更好？"],
+      "good_answer": "用 STAR 讲：当时在选技术方案上分歧，我先把两种方案的优缺点列出来做对比，再一起用最小实验验证，最后达成一致，也学会了先用数据说话。",
+      "tags": ["沟通", "团队协作"]
+    },
+    {
+      "id": "FE-T-001",
+      "position": "web-frontend",
+      "category": "技术知识",
+      "difficulty": 2,
+      "question": "说说浏览器从输入 URL 到页面渲染完成发生了什么？",
+      "key_points": ["DNS 与 TCP/TLS", "HTTP 请求与缓存", "HTML 解析与 DOM/CSSOM", "布局与绘制"],
+      "follow_ups": ["重排和重绘有什么区别？"],
+      "good_answer": "先 DNS 解析域名，再建 TCP/TLS 连接，发 HTTP 请求并走缓存策略，拿到 HTML 后边解析边构建 DOM 和 CSSOM，合成渲染树后布局、绘制、合成上屏。",
+      "tags": ["浏览器渲染", "网络与缓存"]
+    },
+    {
+      "id": "FE-P-001",
+      "position": "web-frontend",
+      "category": "项目经历深挖",
+      "difficulty": 2,
+      "question": "介绍一个你写过的前端项目，说说你在其中解决的一个性能问题。",
+      "key_points": ["项目背景", "性能问题现象", "定位手段", "优化结果"],
+      "follow_ups": ["你怎么证明优化确实生效了？有没有对比数据？"],
+      "good_answer": "我在一个列表页发现首屏要 3 秒，用 Performance 面板看到是图片没压缩加首屏请求太多，做了图片懒加载和接口合并，首屏降到 1 秒以内。",
+      "tags": ["工程化", "浏览器渲染"]
+    },
+    {
+      "id": "FE-S-001",
+      "position": "web-frontend",
+      "category": "场景题",
+      "difficulty": 3,
+      "question": "页面上有一个很长的列表，滚动起来很卡，你会怎么优化？",
+      "key_points": ["虚拟列表", "减少重排重绘", "图片懒加载", "分页或无限滚动"],
+      "follow_ups": ["虚拟列表快速滚动时怎么避免白屏？"],
+      "good_answer": "先只渲染可视区域的节点（虚拟列表），给图片加懒加载，避免在滚动回调里读写布局属性引发重排，必要时用 requestAnimationFrame 节流。",
+      "tags": ["浏览器渲染", "工程化"]
+    }
+  ]
+}
