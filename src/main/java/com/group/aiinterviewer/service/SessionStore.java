@@ -9,6 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -134,6 +136,28 @@ public class SessionStore {
      */
     public int count() {
         return sessions.size();
+    }
+
+    /**
+     * 列出「已经结束且有报告」的会话，按创建时间倒序（最新在前）。
+     *
+     * <p><b>为什么要过滤</b>：一场面试只有生成了报告才算"做过一次"。中途关掉页面、
+     * 一题没答的会话不该出现在历史记录里 —— 它们没有分数可展示，列出来只会让列表变脏。</p>
+     *
+     * <p><b>为什么不读磁盘</b>：内存里的 map 就是磁盘的最新副本（每次状态变更都落盘），
+     * 直接内存筛选更快，也避免与并发写入抢文件。</p>
+     *
+     * @param limit 最多返回多少条；小于 1 按 1 处理，防止前端传 0 或负数
+     * @return 已结束会话，按 created_at 倒序
+     */
+    public List<Session> listFinished(int limit) {
+        int safeLimit = limit < 1 ? 1 : limit;
+        return sessions.values().stream()
+                .filter(Session::isFinished)
+                .filter(session -> session.getReport() != null)
+                .sorted(Comparator.comparingLong(Session::getCreatedAt).reversed())
+                .limit(safeLimit)
+                .toList();
     }
 
     // ==========================================================
