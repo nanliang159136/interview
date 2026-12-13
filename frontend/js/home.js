@@ -148,13 +148,33 @@
     });
   }
 
-  function init() {
+  /* ---------- 顶部状态条：AI 服务是否可用 ----------
+     后端已经自带「失败再试一次」，这里再加一层：如果还是判失败，不立刻报红，
+     等过失败缓存（5 秒）再查一遍。原因是这类抖动多为瞬时网络问题，
+     当场就跳「AI 服务异常」会把人吓一跳（答辩现场尤其难看）。 */
+  var PROBE_RETRY_DELAY = 5500;
+
+  function probeLlm(attempt) {
     window.API.getPing().then(function (r) {
       var ok = !!(r && r.llm_ok);
+      if (!ok && attempt === 0) {
+        setStatus("正在检测 AI 服务…", "is-warn");
+        setTimeout(function () { probeLlm(1); }, PROBE_RETRY_DELAY);
+        return;
+      }
       setStatus(ok ? "服务正常" : "AI 服务异常", ok ? "is-ok" : "is-warn");
     }).catch(function () {
+      if (attempt === 0) {
+        setStatus("正在检测 AI 服务…", "is-warn");
+        setTimeout(function () { probeLlm(1); }, PROBE_RETRY_DELAY);
+        return;
+      }
       setStatus("服务不可用", "is-error");
     });
+  }
+
+  function init() {
+    probeLlm(0);
 
     window.API.getPositions().then(function (data) {
       renderPositions(data);
