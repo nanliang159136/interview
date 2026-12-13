@@ -35,6 +35,13 @@
     });
   }
 
+  /* 从报告页点「再面一次」会带 ?mode=positions，直接进选岗位界面 */
+  var urlMode = new URLSearchParams(location.search).get("mode");
+  if (urlMode === "positions" && modeView && positionsView) {
+    modeView.hidden = true;
+    positionsView.hidden = false;
+  }
+
   /* 第二批功能占位：点了给个明确提示，不做成"死按钮" */
   ["history", "match"].forEach(function (action) {
     var el = document.querySelector("[data-action='" + action + "']");

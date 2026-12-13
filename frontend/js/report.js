@@ -124,14 +124,22 @@
   }
 
   function bindActions() {
-    var btns = document.querySelectorAll(".report-actions .btn");
-    btns.forEach(function (b) {
-      if (/再面一次/.test(b.textContent)) {
-        b.addEventListener("click", function () { location.href = "index.html"; });
-      } else if (/导出|打印/.test(b.textContent)) {
-        b.addEventListener("click", function () { window.print(); });
-      }
-    });
+    var homeBtn = document.getElementById("homeBtn");
+    var againBtn = document.getElementById("againBtn");
+    var exportBtn = document.getElementById("exportBtn");
+
+    /* 返回首页：回主菜单 */
+    if (homeBtn) {
+      homeBtn.addEventListener("click", function () { location.href = "index.html"; });
+    }
+    /* 再面一次：直接进首页的「选岗位」界面（不是回主菜单） */
+    if (againBtn) {
+      againBtn.addEventListener("click", function () { location.href = "index.html?mode=positions"; });
+    }
+    /* 导出报告：走浏览器打印 */
+    if (exportBtn) {
+      exportBtn.addEventListener("click", function () { window.print(); });
+    }
   }
 
   function init() {

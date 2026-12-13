@@ -192,7 +192,8 @@ window.Common = (function () {
       '<div class="settings-links">' +
       '<button class="settings-link" id="btnShowGuide" type="button"><span>📖</span> 使用说明（再看一遍）</button>' +
       '<button class="settings-link" id="btnShowAbout" type="button"><span>ℹ️</span> 关于这个网站</button>' +
-      '<button class="settings-link" id="btnShowFeedback" type="button"><span>💬</span> 提个建议（小客服）</button>' +
+      '<button class="settings-link" id="btnShowMembers" type="button"><span>👥</span> 关于我们（小组成员）</button>' +
+      '<button class="settings-link" id="btnShowFeedback" type="button"><span>💬</span> 提个建议</button>' +
       '</div>' +
       '</div>'
     );
@@ -207,6 +208,7 @@ window.Common = (function () {
 
     document.getElementById("btnShowGuide").addEventListener("click", openGuide);
     document.getElementById("btnShowAbout").addEventListener("click", openAbout);
+    document.getElementById("btnShowMembers").addEventListener("click", openMembers);
     document.getElementById("btnShowFeedback").addEventListener("click", openFeedback);
   }
 
@@ -216,44 +218,80 @@ window.Common = (function () {
       '<button class="dialog-x" type="button" data-close aria-label="关闭">×</button></div>' +
       '<div class="about-body">' +
       '<div class="about-cat">' + catFace("happy") + '</div>' +
-      '<p><strong>AI 模拟面试系统</strong> · v0.2.0</p>' +
+      '<p><strong>AI 模拟面试系统</strong> · v2.0.0</p>' +
       '<p>一个帮大学生练习面试的小工具：选岗位、AI 提问与追问、生成四维能力评分报告。</p>' +
       '<p class="about-note">由四人小组协作完成 · 前端 / 后端 / 题库 / 文档。</p>' +
       '</div>'
     );
   }
 
-  /* ---------- 提建议（本地版，答辩可演示） ---------- */
-  var FEEDBACK_KEY = "interview_feedback";
+  /* ============================================================
+     关于我们（小组成员）—— 成员信息在这里填！
+     ------------------------------------------------------------
+     以后要改成员介绍，只改下面 MEMBERS 这个数组的 name / role / desc 就行，
+     想加人就照格式加一条，不用动别的地方。
+     ============================================================ */
+  var MEMBERS = [
+    { name: "李湘湘", role: "组长 · 后端与 AI 内核", desc: "大模型调用、接口、AI 追问、评分、RAG 与语音" },
+    { name: "梁楠", role: "知识库与内容", desc: "80 道题库、30 篇知识库与校验脚本" },
+    { name: "潘林星", role: "前端交互", desc: "页面骨架、对话界面、录音、报告渲染与联调" },
+    { name: "张萧丹", role: "工程与文档", desc: "仓库基建、六份项目文档、README 与答辩材料" }
+  ];
+
+  function openMembers() {
+    var listHtml = MEMBERS.map(function (m) {
+      return '<div class="member-card">' +
+        '<div class="member-avatar">' + esc(m.name.charAt(0)) + '</div>' +
+        '<div class="member-info">' +
+        '<div class="member-name">' + esc(m.name) +
+        '<span class="member-role">' + esc(m.role) + '</span></div>' +
+        '<div class="member-desc">' + esc(m.desc) + '</div>' +
+        '</div></div>';
+    }).join("");
+
+    openDialog(
+      '<div class="settings-head"><h2>关于我们</h2>' +
+      '<button class="dialog-x" type="button" data-close aria-label="关闭">×</button></div>' +
+      '<div class="members-body">' +
+      '<p class="settings-hint">这个项目由我们小组共同创作完成，以下是各自负责的部分：</p>' +
+      '<div class="member-list">' + listHtml + '</div>' +
+      '<p class="about-note">感谢每一个为此付出的小伙伴 🐾</p>' +
+      '</div>'
+    );
+  }
+
+  /* 简易 HTML 转义（成员名字/介绍里万一有特殊字符也不会破坏结构） */
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  /* ---------- 提建议：跳转腾讯问卷（真的能收到） ----------
+     换问卷时只改下面 FEEDBACK_URL 这一行即可。 */
+  var FEEDBACK_URL = "https://wj.qq.com/s2/29049971/6pz6/";
+
   function openFeedback() {
     var dlg = openDialog(
       '<div class="settings-head"><h2>提个建议</h2>' +
       '<button class="dialog-x" type="button" data-close aria-label="关闭">×</button></div>' +
       '<div class="feedback-body">' +
-      '<p class="settings-hint">觉得哪里不好用？告诉我们，我们会认真看。</p>' +
-      '<textarea id="fbText" class="fb-input" rows="4" placeholder="例如：希望报告能导出成图片…"></textarea>' +
+      '<div class="fb-thanks-cat">' + catFace("happy") + '</div>' +
+      '<p class="settings-hint">我们做了一份很短的问卷，花一分钟填一下就好～<br>你的建议会直接送到我们手里，我们会认真看的。</p>' +
       '<div class="fb-actions">' +
-      '<button class="btn btn-ghost" id="fbCancel" type="button">取消</button>' +
-      '<button class="btn btn-primary" id="fbSubmit" type="button">提交建议</button>' +
+      '<button class="btn btn-ghost" id="fbCancel" type="button">先不用了</button>' +
+      '<button class="btn btn-primary" id="fbGo" type="button">去填写问卷 →</button>' +
       '</div>' +
-      '<p class="fb-note">当前为本地体验版，建议先存在你的浏览器里。</p>' +
+      '<p class="fb-note">如果点了没反应，可以直接访问：<a href="' + FEEDBACK_URL + '" target="_blank" rel="noopener">' + FEEDBACK_URL + '</a></p>' +
       '</div>'
     );
     document.getElementById("fbCancel").addEventListener("click", closeDialog);
-    document.getElementById("fbSubmit").addEventListener("click", function () {
-      var val = document.getElementById("fbText").value.trim();
-      if (!val) {
-        document.getElementById("fbText").focus();
-        document.getElementById("fbText").classList.add("is-invalid");
-        return;
-      }
-      var list = [];
-      try { list = JSON.parse(lsGet(FEEDBACK_KEY) || "[]"); } catch (e) { list = []; }
-      list.push({ text: val, at: new Date().toLocaleString("zh-CN") });
-      lsSet(FEEDBACK_KEY, JSON.stringify(list));
+    document.getElementById("fbGo").addEventListener("click", function () {
+      window.open(FEEDBACK_URL, "_blank");
       dlg.querySelector(".feedback-body").innerHTML =
         '<div class="fb-thanks"><div class="fb-thanks-cat">' + catFace("happy") + '</div>' +
-        '<h3>收到啦，谢谢你！🐾</h3><p>你的建议我们已经记下啦。</p>' +
+        '<h3>问卷已在新窗口打开 🐾</h3>' +
+        '<p>填完记得回来呀，谢谢你！</p>' +
         '<button class="btn btn-primary" type="button" data-close>好的</button></div>';
       var close = dlg.querySelector("[data-close]");
       if (close) close.addEventListener("click", closeDialog);
