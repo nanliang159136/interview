@@ -142,22 +142,105 @@
     }
   }
 
-  function init() {
-    bindActions();
-    if (!sid) {
-      document.querySelector(".score-note").textContent = "没有找到报告，请从首页重新开始。";
-      return;
+  /* ---------- 生成报告的等待界面 ----------
+     报告页的骨架里写着「3.5 分 / 作答 7 / 8 题」这类示例值，而生成报告要十几秒。
+     这段时间必须整页盖住，否则学生会把示例值当成自己的成绩 —— 实测已经误解过。
+     计时器除了给个反馈，还在 20 秒时把「可能卡住」的出口放出来，避免干等。 */
+  var waitedSeconds = 0;
+  var waitTimer = null;
+
+  function startWaiting() {
+    var timerEl = document.getElementById("waitingTimer");
+    waitTimer = setInterval(function () {
+      waitedSeconds += 1;
+      if (timerEl) timerEl.textContent = "已等待 " + waitedSeconds + " 秒";
+      if (waitedSeconds === 20) {
+        var mask = document.getElementById("reportWaiting");
+        var text = document.getElementById("waitingText");
+        if (mask) mask.classList.add("is-stuck");
+        if (text) {
+          text.textContent = "比平时慢一些，AI 还在逐题评分。可以继续等，也可以返回首页稍后在「历史记录」里看这份报告。";
+        }
+      }
+    }, 1000);
+  }
+
+  function stopWaitingTimer() {
+    if (waitTimer) { clearInterval(waitTimer); waitTimer = null; }
+  }
+
+  function hideWaiting() {
+    stopWaitingTimer();
+    document.body.classList.remove("is-report-loading");
+    var mask = document.getElementById("reportWaiting");
+    if (!mask) return;
+    mask.classList.add("is-fading");
+    setTimeout(function () { mask.classList.add("is-hidden"); }, 250);
+  }
+
+  /**
+   * 打不开报告时，把等待界面改成错误态。
+   *
+   * <p>注意不要顺手把骨架露出来：那里面是示例分数，比一句「打不开」更容易误导人。</p>
+   *
+   * @param {string} msg 给用户看的原因
+   */
+  function failWaiting(msg) {
+    stopWaitingTimer();
+    var mask = document.getElementById("reportWaiting");
+    var title = mask ? mask.querySelector(".waiting-title") : null;
+    var spinner = mask ? mask.querySelector(".waiting-spinner") : null;
+    var text = document.getElementById("waitingText");
+    var timerEl = document.getElementById("waitingTimer");
+    if (spinner) spinner.style.display = "none";
+    if (title) title.textContent = "报告没能打开";
+    if (text) text.textContent = msg;
+    if (timerEl) timerEl.textContent = "";
+    if (mask) mask.classList.add("is-stuck");
+  }
+
+  function bindWaitingActions() {
+    var homeBtn = document.getElementById("waitingHome");
+    var retryBtn = document.getElementById("waitingRetry");
+    if (homeBtn) {
+      homeBtn.addEventListener("click", function () { location.href = "index.html"; });
     }
+    if (retryBtn) {
+      retryBtn.addEventListener("click", function () { location.reload(); });
+    }
+  }
+
+  function loadReport() {
     window.API.getReport(sid).then(function (d) {
-      if (!d) { document.querySelector(".score-note").textContent = "报告加载失败。"; return; }
+      if (!d) {
+        failWaiting("报告返回为空，可能是这场面试的会话已经失效。");
+        return;
+      }
       renderSummary(d);
       renderDims(d);
       renderHighlights(d);
       renderReferences(d);
       renderQa(d);
+      hideWaiting();
     }).catch(function (e) {
-      document.querySelector(".score-note").textContent = "报告加载失败：" + e.message;
+      var reason = (e && e.message) ? e.message : "网络异常";
+      failWaiting("加载失败：" + reason + "。可以点「再试一次」，报告已经生成过的话会秒开。");
     });
+  }
+
+  function init() {
+    bindActions();
+    bindWaitingActions();
+    startWaiting();
+    if (!sid) {
+      failWaiting("地址里没有会话 id，请从首页重新开始一场面试。");
+      return;
+    }
+    try {
+      loadReport();
+    } catch (e) {
+      failWaiting("页面脚本没加载完整：" + ((e && e.message) || "未知错误"));
+    }
   }
 
   if (document.readyState === "loading") {
