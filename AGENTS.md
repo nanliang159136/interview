@@ -23,8 +23,8 @@
 | 层 | 选型 |
 |---|---|
 | 前端 | 纯 HTML + CSS + 原生 JS（ES6），**不引入框架、不引入构建工具**；图表用 ECharts CDN，离线时降级为纯 CSS 条形图 |
-| 后端 | **二选一**（组长 12/11 上午 10 点前拍板）：**P = Python 3.11 + FastAPI**　/　**J = JDK 17 + Spring Boot 3 + Maven** |
-| 大模型 | DeepSeek（主力）/ 通义千问 / 智谱 GLM，均为 OpenAI 兼容接口，换模型只改 baseUrl + model |
+| 后端 | **J = JDK 19 + Spring Boot 3.3.5 + Maven**（已定稿；方案 P 作废） |
+| 大模型 | 阿里云百炼 `qwen-plus`（OpenAI 兼容模式，与语音识别同一个 Key）/ 备选 DeepSeek、智谱 GLM，均为 OpenAI 兼容接口，换模型只改 baseUrl + model |
 | 数据 | 内存结构 + JSON 文件；**不引入 MySQL / Redis / MongoDB** |
 | RAG | v1 关键词匹配打分；不引入向量库 |
 | 语音 | 浏览器 MediaRecorder 录 webm → `POST /api/asr` → 后端转发云端 ASR → 文字回填输入框 |

@@ -23,8 +23,8 @@
 | 同源部署 | maven-resources-plugin | 构建时把 `frontend/` 复制到 `target/classes/static/`，启动后直接访问 `http://localhost:8080/` |
 | 后端 | Spring Boot 3.3.5 + Maven | `pom.xml` 在根目录，源码在 `src/main/java/` |
 | JDK | 19 | 按 `pom.xml` 现状定稿（2026-12-12 拍板）；AGENTS.md 中的 17 作废，以本决策为准 |
-| 大模型 | DeepSeek，OpenAI 兼容接口 | 换模型只改 `LLM_BASE_URL` 与 `LLM_MODEL` |
-| 语音识别 | 阿里云百炼 DashScope `qwen3-asr-flash` | Key 走 `ASR_API_KEY`，与 `LLM_API_KEY` 不是一家、不通用 |
+| 大模型 | 阿里云百炼 `qwen-plus`（OpenAI 兼容模式） | 与语音识别同一家、填同一个 Key；换服务商只改 `LLM_BASE_URL` 与 `LLM_MODEL` |
+| 语音识别 | 阿里云百炼 DashScope `qwen3-asr-flash` | Key 走 `ASR_API_KEY`，**与 `LLM_API_KEY` 填同一个值** |
 | 数据 | 内存结构 + JSON / Markdown 文件 | 不引入 MySQL / Redis / MongoDB |
 | RAG | v1 关键词匹配打分 | 不引入向量库；按 `##` 标题切块 |
 | 接口文档 | Swagger UI | `http://localhost:8080/docs` |
@@ -65,14 +65,17 @@
 Spring Boot **不会自动读取 `.env` 文件**；`.env.example` 只是变量名清单。在 PowerShell 里设置（只影响当前窗口）：
 
 ```powershell
-$env:LLM_API_KEY = "你的DeepSeek Key"
-$env:LLM_BASE_URL = "https://api.deepseek.com"
-$env:LLM_MODEL = "deepseek-chat"
-$env:ASR_API_KEY = "你的百炼 Key"
+$env:LLM_API_KEY = "你的百炼 Key（与 ASR 填同一个）"
+$env:LLM_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+$env:LLM_MODEL = "qwen-plus"
+$env:ASR_API_KEY = "同一个百炼 Key"
 $env:ASR_MODEL = "qwen3-asr-flash"
 $env:ASR_BASE_URL = "https://dashscope.aliyuncs.com"
 $env:ASR_ENABLE_ITN = "false"
 ```
+
+> 后三项已经是默认值，可以省略不填；`LLM_BASE_URL` 与 `LLM_MODEL` 也已是默认值。
+> **实际只需要设 `LLM_API_KEY` 和 `ASR_API_KEY` 两个，且填同一个 Key。**
 
 CMD 用 `set 变量名=值`；IntelliJ IDEA 在 Run → Edit Configurations → Environment variables 里填。配置还支持 `ASR_TIMEOUT_MS`、`ASR_FFMPEG_PATH`、`APP_DATA_DIR`、`APP_SESSIONS_DIR`、`APP_KNOWLEDGE_BASE_DIR`。【待补充】把后两个 ASR 变量补进 `.env.example`。
 
