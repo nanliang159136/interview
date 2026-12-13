@@ -174,7 +174,32 @@ var USE_MOCK = false;
   }
 
   /* ============================================================
-     ④ 对外暴露
+     ④ 第二版新增接口：历史记录 / 简历匹配
+     ============================================================ */
+
+  /* ⑨ 历史面试记录：GET /api/sessions?limit=20 */
+  function getSessions(limit) {
+    var n = limit == null ? 20 : limit;
+    if (USE_MOCK) {
+      return withMock(function () { return window.Mock.MOCK_SESSIONS; });
+    }
+    return request("/api/sessions?limit=" + encodeURIComponent(n), { method: "GET" });
+  }
+
+  /* ⑩ 简历匹配岗位：POST /api/match，入参 {resume_text} */
+  function matchResume(resumeText) {
+    if (USE_MOCK) {
+      return withMock(function () { return window.Mock.MOCK_MATCH; });
+    }
+    return request("/api/match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resume_text: resumeText })
+    });
+  }
+
+  /* ============================================================
+     ⑤ 对外暴露
      ============================================================ */
 
   return {
@@ -187,6 +212,8 @@ var USE_MOCK = false;
     submitAnswer: submitAnswer,
     finishInterview: finishInterview,
     getReport: getReport,
-    uploadAudio: uploadAudio
+    uploadAudio: uploadAudio,
+    getSessions: getSessions,
+    matchResume: matchResume
   };
 })();
