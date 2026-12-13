@@ -54,6 +54,8 @@ public class PositionMatchService {
             2. 判断依据是简历里出现的**具体技术栈和项目经历**，不要靠猜测，也不要因为出现"计算机"就随便选。
             3. 如果简历两边都有，选证据更多的那一边；实在判断不出，选出现次数多的。
             4. 理由必须提到简历里的具体内容，不要写"符合岗位要求"这种空话。
+            5. `alternatives` 里写的是"**如果他想试这个方向，可以从简历里的哪一点切入**"，
+               是正面的、可行动的建议；**不要写"简历里没有提到 XX 技术"这种否定式理由**。
             """;
 
     private final LlmService llmService;
@@ -130,7 +132,7 @@ public class PositionMatchService {
                   "reason": "一句话理由，必须提到简历里的具体内容，不超过 60 字",
                   "confidence": 0.8,
                   "alternatives": [
-                    {"position_id": "另一个岗位 id", "reason": "一句话理由"}
+                    {"position_id": "另一个岗位 id", "reason": "他想试这个方向的话，可以从简历里的哪一点切入（正面表述，一句话）"}
                   ]
                 }
                 """);
