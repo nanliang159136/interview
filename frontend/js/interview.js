@@ -42,7 +42,40 @@
     progressFill.style.width = total ? (index / total * 100) + "%" : "0%";
   }
 
-  function addBubble(role, label, text) {
+  /* ---------- 打字机：面试官的话一个字一个字冒出来 ---------- */
+  /* 为什么要排队：一次作答的回答会连着出两条气泡（先点评、再下一题），
+     如果两条同时开始打字，字就交错着往外蹦，看着像乱码。用一条 Promise 链串起来，
+     前一条打完才轮到下一条。 */
+  var typingChain = Promise.resolve();
+
+  /* 每个字之间的间隔（毫秒）。中文 28ms 左右最像真人在敲，太快没感觉、太慢让人等。 */
+  var TYPE_INTERVAL = 28;
+
+  function typewriter(el, text, onDone) {
+    // 用 Array.from 切字符：中文一个字一个码点，emoji 这种代理对也不会被切坏
+    var chars = Array.from(String(text == null ? "" : text));
+    var i = 0;
+    el.textContent = "";
+    var timer = setInterval(function () {
+      i += 1;
+      el.textContent = chars.slice(0, i).join("");
+      chatArea.scrollTop = chatArea.scrollHeight;
+      if (i >= chars.length) {
+        clearInterval(timer);
+        onDone();
+      }
+    }, TYPE_INTERVAL);
+  }
+
+  /**
+   * 往聊天区加一条气泡。
+   *
+   * @param {string}  role      "me" 学生 / 其他值都当面试官
+   * @param {string}  label     气泡上的小标题
+   * @param {string}  text      内容
+   * @param {boolean} instant   true = 直接整段显示（学生自己的话、报错提示走这条）
+   */
+  function addBubble(role, label, text, instant) {
     var row = document.createElement("div");
     row.className = "chat-row " + (role === "me" ? "is-student" : "is-interviewer");
     var bubble = document.createElement("div");
@@ -52,12 +85,21 @@
     lab.textContent = label;
     var p = document.createElement("p");
     p.className = "bubble-text";
-    p.textContent = text == null ? "" : String(text);
     bubble.appendChild(lab);
     bubble.appendChild(p);
     row.appendChild(bubble);
     chatArea.appendChild(row);
     chatArea.scrollTop = chatArea.scrollHeight;
+
+    if (role !== "interviewer" || instant) {
+      p.textContent = text == null ? "" : String(text);
+    } else {
+      typingChain = typingChain.then(function () {
+        return new Promise(function (resolve) {
+          typewriter(p, text, resolve);
+        });
+      });
+    }
   }
 
   function showThinking(on) {
@@ -94,13 +136,9 @@
     var text = input.value.trim();
     if (!text) { input.focus(); return; }
 
-    /* 太短的回答直接拦在本地：发出去后端也不会追问，只会静默换题，
-       用户会以为「我还没说完就被跳过了」。这里给明确反馈，比默默换题友好得多。 */
-    if (text.length < 10) {
-      alert("再多说两句吧 —— 回答少于 10 个字，面试官没法判断你的水平。");
-      input.focus();
-      return;
-    }
+    /* 不再限制回答字数。
+       （早先这里有一道「少于 10 个字就打回去」的前端拦截，现已删除 ——
+       学生只答「线程安全」三个字也该正常提交，由面试官自己追问让它展开。） */
 
     busy = true;
     sendBtn.disabled = true;
@@ -202,7 +240,7 @@
   function init() {
     if (!sid) {
       chatArea.innerHTML = "";
-      addBubble("interviewer", "面试官", "会话失效了，请回首页重新选岗位开始。");
+      addBubble("interviewer", "面试官", "会话失效了，请回首页重新选岗位开始。", true);
       sendBtn.disabled = true;
       return;
     }
@@ -219,7 +257,7 @@
     window.API.getQuestion(sid).then(function (q) {
       renderQuestion(q);
     }).catch(function (e) {
-      addBubble("interviewer", "面试官", "题目加载失败：" + e.message);
+      addBubble("interviewer", "面试官", "题目加载失败：" + e.message, true);
     });
   }
 

@@ -370,4 +370,76 @@ class ScoringServiceTest {
         assertTrue(value >= 1.0 && value <= 5.0, "分数必须在 1.0~5.0，实际=" + value);
         assertEquals(0.0, Math.abs(value * 10 - Math.round(value * 10)), 1e-9, "分数必须只有一位小数");
     }
+
+    // ==========================================================
+    // 题目编号替换：报告文案里不许出现 JB-P-008 这种内部 ID
+    // ==========================================================
+
+    @Test
+    @DisplayName("文案里的题目编号被换成「第 N 题」")
+    void replaceQidWithQuestionOrder() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("JB-T-001", "说说 HashMap 的底层结构", "回答一", List.of(), false),
+                new QaHistoryItem("JB-P-008", "你们项目写单元测试吗", "回答二", List.of(), false));
+
+        List<String> cleaned = scoringService.replaceQids(
+                List.of("JB-P-008 未回答联合索引的具体字段和顺序"), qaHistory);
+
+        assertEquals(1, cleaned.size());
+        assertEquals("第 2 题 未回答联合索引的具体字段和顺序", cleaned.get(0));
+    }
+
+    @Test
+    @DisplayName("编号紧贴中文也能替换（Java 的 \\b 在这里不成立）")
+    void replaceQidDirectlyAfterChinese() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("JB-T-001", "第一题", "回答一", List.of(), false),
+                new QaHistoryItem("JB-T-002", "第二题", "回答二", List.of(), false),
+                new QaHistoryItem("JB-P-003", "第三题", "回答三", List.of(), false));
+
+        List<String> cleaned = scoringService.replaceQids(
+                List.of("针对JB-P-003，模拟一次压测观察耗时"), qaHistory);
+
+        assertEquals("针对第 3 题，模拟一次压测观察耗时", cleaned.get(0));
+    }
+
+    @Test
+    @DisplayName("模型编造的编号（不在本场记录里）换成「这道题」")
+    void replaceUnknownQidWithGenericText() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("JB-T-001", "第一题", "回答一", List.of(), false));
+
+        List<String> cleaned = scoringService.replaceQids(
+                List.of("FE-S-999 这题没答好"), qaHistory);
+
+        assertEquals("这道题 这题没答好", cleaned.get(0));
+    }
+
+    @Test
+    @DisplayName("一条文案里出现多个编号，全部替换")
+    void replaceMultipleQids() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("JB-T-001", "第一题", "回答一", List.of(), false),
+                new QaHistoryItem("JB-P-002", "第二题", "回答二", List.of(), false));
+
+        List<String> cleaned = scoringService.replaceQids(
+                List.of("JB-T-001 讲得不错，但 JB-P-002 缺少细节"), qaHistory);
+
+        assertEquals("第 1 题 讲得不错，但 第 2 题 缺少细节", cleaned.get(0));
+    }
+
+    @Test
+    @DisplayName("不含编号、空列表、null 元素都安全")
+    void replaceQidsIsSafe() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("JB-T-001", "第一题", "回答一", List.of(), false));
+
+        assertEquals(List.of(), scoringService.replaceQids(null, qaHistory));
+        assertEquals(List.of(), scoringService.replaceQids(List.of(), qaHistory));
+        assertEquals(List.of("没有编号的正常文案"),
+                scoringService.replaceQids(List.of("没有编号的正常文案"), qaHistory));
+        // null 元素应被跳过，不产生 NPE
+        assertEquals(List.of("有内容的"),
+                scoringService.replaceQids(java.util.Arrays.asList(null, "有内容的"), qaHistory));
+    }
 }

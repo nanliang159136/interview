@@ -269,6 +269,15 @@ public class ScoringService {
             }
         }
 
+        // —— 文案里不许出现题目编号
+        // 模型很爱写「JB-P-008 未回答联合索引字段」「针对 JB-P-002，模拟一次压测」——
+        // 这串是数据库内部 ID，评委看到只会困惑。统一换成「第 N 题」（N 是这道题在本场的序号）。
+        // 为什么放在这里而不是只写进 prompt：prompt 约束模型并不可靠（同一份 prompt 有时听有时不听），
+        // 后处理才是硬保证。prompt 里也加了一句约束，两层一起用。
+        highlights = replaceQids(highlights, qaHistory);
+        weaknesses = replaceQids(weaknesses, qaHistory);
+        suggestions = replaceQids(suggestions, qaHistory);
+
         // —— 引用：只保留知识库里真实存在的文件（T-A-06 接入 RAG 前恒为空）
         List<Reference> references = filterReferences(root == null ? List.of() : readReferences(root));
 
@@ -527,6 +536,54 @@ public class ScoringService {
      */
     private double mapStructureCountToScore(int markers) {
         return Math.min(4.5, 1.5 + 0.5 * Math.min(6, markers));
+    }
+
+    /**
+     * 把文案里的题目编号（如 {@code JB-P-008}）换成「第 N 题」。
+     *
+     * <p><b>解决什么问题</b>：模型经常在 weakness / suggestion 里直接写题目 id，
+     * 例如「JB-P-008 未回答联合索引具体字段及顺序」「针对 JB-P-002，模拟一次压测」。
+     * 这串是题库里的内部编号，评委和用户都看不懂，出现在报告里像是没做完的功能。</p>
+     *
+     * <p><b>为什么用正则兜底而不是只改 prompt</b>：模型对「不要输出编号」这种约束遵守得不稳定，
+     * 同一份 prompt 有时听、有时不听。后处理是确定性保证：只要文案里出现编号就一定被替换。</p>
+     *
+     * <p><b>换成正则不加 {@code \b}</b>：Java 的 {@code \b} 依赖 {@code \w}，
+     * 而中文在 Unicode 下也算 {@code \w}，所以「针对JB-P-008」里中英文之间<b>没有</b>词边界，
+     * 加了 {@code \b} 反而匹配不到。直接匹配 {@code (JB|FE)-[TPBS]-数字} 更可靠。</p>
+     *
+     * <p>查不到对应序号的（模型编造的 id）替换成「这道题」，读起来仍然通顺。</p>
+     *
+     * @param lines     文案列表（亮点 / 不足 / 建议）
+     * @param qaHistory 问答记录，用来建立「编号 → 第几题」的映射
+     * @return 替换后的新列表（不修改入参）
+     */
+    List<String> replaceQids(List<String> lines, List<QaHistoryItem> qaHistory) {
+        if (lines == null || lines.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Integer> orderOfQid = new LinkedHashMap<>();
+        for (int i = 0; i < qaHistory.size(); i++) {
+            orderOfQid.put(qaHistory.get(i).qid(), i + 1);
+        }
+
+        Pattern qidPattern = Pattern.compile("(JB|FE)-[TPBS]-\\d{3}");
+        List<String> cleaned = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            if (line == null || line.isBlank()) {
+                continue;
+            }
+            Matcher matcher = qidPattern.matcher(line);
+            StringBuilder buffer = new StringBuilder();
+            while (matcher.find()) {
+                Integer order = orderOfQid.get(matcher.group());
+                String replacement = order == null ? "这道题" : "第 " + order + " 题";
+                matcher.appendReplacement(buffer, Matcher.quoteReplacement(replacement));
+            }
+            matcher.appendTail(buffer);
+            cleaned.add(buffer.toString());
+        }
+        return cleaned;
     }
 
     /**
