@@ -588,6 +588,105 @@ body {
    报告页
    ============================================================ */
 
+/* ---------- 生成报告的等待界面 ----------
+   为什么必须盖住整页：report.html 里那些分数、题数、维度评语是骨架示例值
+   （3.5 分 / 作答 7 / 8 题）。生成报告要十几秒，如果这期间把示例数据露给学生，
+   学生会以为那就是自己的成绩 —— 实测已经造成过误解。 */
+.waiting-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg);
+  /* 加一层很淡的径向光晕，和全站风格一致，不显得是个空白页 */
+  background-image: radial-gradient(circle at 50% 40%, var(--glow-a), transparent 60%);
+  transition: opacity .25s ease;
+}
+
+.waiting-mask.is-fading {
+  opacity: 0;
+}
+
+.waiting-mask.is-hidden {
+  display: none;
+}
+
+/* 等待期间把骨架内容藏起来，但不能用 display:none —— 那会让页面高度塌掉，
+   数据回来时整页往下跳一截。visibility 保留占位。 */
+.is-report-loading .report-page {
+  visibility: hidden;
+}
+
+.waiting-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 36px 28px;
+  text-align: center;
+}
+
+.waiting-spinner {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 20px;
+  border: 3px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: waiting-spin .8s linear infinite;
+}
+
+@keyframes waiting-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 尊重系统「减少动态效果」的设置：这类用户不要把转圈动画当噪音 */
+@media (prefers-reduced-motion: reduce) {
+  .waiting-spinner { animation-duration: 3s; }
+}
+
+.waiting-title {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.waiting-text {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-muted);
+}
+
+.waiting-timer {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 卡住/失败时显示的操作区（默认不占位） */
+.waiting-actions {
+  margin-top: 18px;
+  display: none;
+  gap: 10px;
+  justify-content: center;
+}
+
+.waiting-mask.is-stuck .waiting-actions {
+  display: flex;
+}
+
+.waiting-mask.is-stuck .waiting-timer {
+  color: var(--warn);
+}
+
 .report-page {
   padding-bottom: 48px;
 }
@@ -1332,4 +1431,8 @@ body.no-scroll { overflow: hidden; }
   body { background: #FFFFFF; }
   .app-header, .report-actions, .btn { display: none !important; }
   .panel, .report-summary { box-shadow: none; border-color: #D1D5DB; }
+  /* 打印时绝不能把等待遮罩印上去 */
+  .waiting-mask { display: none !important; }
+  /* 万一用户在加载中就点了导出，别印出空白页 */
+  .is-report-loading .report-page { visibility: visible; }
 }

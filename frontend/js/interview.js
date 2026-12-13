@@ -131,6 +131,51 @@
     location.href = "report.html?sid=" + encodeURIComponent(sid);
   }
 
+  /* ---------- 结束面试后的「正在生成报告」等待界面 ---------- */
+  /* 为什么要在面试页就生成：报告页的 GET /report 如果发现报告还没生成，会现场调模型，
+     一调就是十几秒。这期间报告页只能干等（那边也有等待界面兜底），
+     而在这里先 POST /finish 生成好，报告页打开就是现成的，体感快很多。 */
+  var finishMask = null;
+  var finishTimer = null;
+  var finishing = false;
+
+  function showFinishMask() {
+    if (finishMask) return;
+    finishMask = document.createElement("div");
+    finishMask.className = "waiting-mask";
+    finishMask.innerHTML =
+      '<div class="waiting-card">' +
+        '<div class="waiting-spinner" aria-hidden="true"></div>' +
+        '<h2 class="waiting-title">正在生成你的评估报告</h2>' +
+        '<p class="waiting-text">面试官正在逐题复核你的回答，通常需要 10~20 秒，请不要关闭页面。</p>' +
+        '<p class="waiting-timer">已等待 0 秒</p>' +
+      '</div>';
+    document.body.appendChild(finishMask);
+
+    var timerEl = finishMask.querySelector(".waiting-timer");
+    var sec = 0;
+    finishTimer = setInterval(function () {
+      sec += 1;
+      if (timerEl) timerEl.textContent = "已等待 " + sec + " 秒";
+    }, 1000);
+  }
+
+  function finishThenReport() {
+    if (finishing) return;
+    finishing = true;
+    busy = true;
+    if (endBtn) endBtn.disabled = true;
+    if (sendBtn) sendBtn.disabled = true;
+    showFinishMask();
+
+    window.API.finishInterview(sid).then(function () {
+      goReport();
+    }).catch(function () {
+      /* 生成失败也不要卡在面试页：报告页会再试一次（那边有等待界面兜底） */
+      goReport();
+    });
+  }
+
   function submit() {
     if (busy || !currentQ) return;
     var text = input.value.trim();
@@ -153,7 +198,7 @@
     window.API.submitAnswer(sid, qid, text).then(function (r) {
       showThinking(false);
       if (r.feedback) addBubble("interviewer", "面试官", r.feedback);
-      if (r.next === "finish") { goReport(); return; }
+      if (r.next === "finish") { finishThenReport(); return; }
       if (r.question) renderQuestion(r.question);
       busy = false;
       sendBtn.disabled = false;
@@ -267,7 +312,7 @@
   });
   endBtn.addEventListener("click", function () {
     if (!confirm("确定结束面试吗？结束后会生成报告。")) return;
-    window.API.finishInterview(sid).then(goReport).catch(goReport);
+    finishThenReport();
   });
 
   if (document.readyState === "loading") {
