@@ -230,6 +230,53 @@ window.Mock = (function () {
     answerCursor = 0;
   }
 
+  /* ============================================================
+     第二版新增假数据：历史记录列表 / 简历匹配
+     （后端接口下午才上线，先用假数据把页面画通）
+     ============================================================ */
+  var MOCK_SESSIONS = {
+    total: 4,
+    sessions: [
+      {
+        session_id: "316bdbdc", position_id: "java-backend",
+        position_name: "Java 后端开发", created_at: "2026-12-13T14:03:51",
+        duration_seconds: 245, status: "done",
+        answered_count: 8, total_count: 8, overall: 3.4
+      },
+      {
+        session_id: "a1b2c3d4", position_id: "web-frontend",
+        position_name: "Web 前端开发", created_at: "2026-12-12T20:15:30",
+        duration_seconds: 430, status: "partial",
+        answered_count: 5, total_count: 8, overall: 2.8
+      },
+      {
+        session_id: "e5f6g7h8", position_id: "java-backend",
+        position_name: "Java 后端开发", created_at: "2026-12-11T09:42:10",
+        duration_seconds: 120, status: "empty",
+        answered_count: 0, total_count: 8, overall: null
+      },
+      {
+        session_id: "i9j0k1l2", position_id: "web-frontend",
+        position_name: "Web 前端开发", created_at: "2026-12-10T16:20:00",
+        duration_seconds: 310, status: "done",
+        answered_count: 8, total_count: 8, overall: 4.1
+      }
+    ]
+  };
+
+  var MOCK_MATCH = {
+    recommended: "java-backend",
+    position_name: "Java 后端开发",
+    reason: "提到 Spring Boot、MySQL 和接口开发经验，与后端岗位匹配",
+    confidence: 0.86,
+    alternatives: [
+      {
+        position_id: "web-frontend", position_name: "Web 前端开发",
+        reason: "也提到了一些页面开发经历，可以作为备选"
+      }
+    ]
+  };
+
   /* 提供一个统一出口，api.js 只认这里 */
   return {
     MOCK_POSITIONS: MOCK_POSITIONS,
@@ -237,6 +284,8 @@ window.Mock = (function () {
     MOCK_ANSWER_RESULTS: MOCK_ANSWER_RESULTS,
     MOCK_REPORT: MOCK_REPORT,
     MOCK_REPORT_EMPTY: MOCK_REPORT_EMPTY,
+    MOCK_SESSIONS: MOCK_SESSIONS,
+    MOCK_MATCH: MOCK_MATCH,
     nextAnswerResult: nextAnswerResult,
     resetCursor: resetCursor
   };

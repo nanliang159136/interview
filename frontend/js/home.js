@@ -1,4 +1,4 @@
-/* home.js —— 首页接线：状态条 + 岗位卡从真实接口读取 */
+/* home.js —— 首页接线：模式切换 + 状态条 + 岗位卡 + 最近成绩 */
 (function () {
   "use strict";
 
@@ -7,9 +7,85 @@
   var grid = document.getElementById("positionGrid");
   var emptyTip = document.getElementById("emptyTip");
 
+  var modeView = document.getElementById("modeView");
+  var positionsView = document.getElementById("positionsView");
+  var backBtn = document.getElementById("backBtn");
+  var recentSection = document.getElementById("recentSection");
+  var recentCard = document.getElementById("recentCard");
+
   function setStatus(text, cls) {
     statusText.textContent = text;
     statusBar.className = "status-bar " + cls;
+  }
+
+  /* ---------- 模式切换：主菜单 <-> 岗位选择 ---------- */
+  var startCard = document.querySelector("[data-action='start']");
+  if (startCard) {
+    startCard.addEventListener("click", function () {
+      modeView.hidden = true;
+      positionsView.hidden = false;
+      window.scrollTo(0, 0);
+    });
+  }
+  if (backBtn) {
+    backBtn.addEventListener("click", function () {
+      positionsView.hidden = true;
+      modeView.hidden = false;
+      window.scrollTo(0, 0);
+    });
+  }
+
+  /* 第二批功能占位：点了给个明确提示，不做成"死按钮" */
+  ["history", "match"].forEach(function (action) {
+    var el = document.querySelector("[data-action='" + action + "']");
+    if (!el) return;
+    el.addEventListener("click", function () {
+      var name = action === "history" ? "历史报告" : "简历匹配";
+      alert(name + "功能正在制作中，第二批上线～ 敬请期待 🐾");
+    });
+  });
+
+  /* ---------- ISO 时间 -> MM-DD HH:mm ---------- */
+  function formatCreated(iso) {
+    if (!iso || typeof iso !== "string") return "";
+    var m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    if (!m) return iso;
+    return m[2] + "-" + m[3] + " " + m[4] + ":" + m[5];
+  }
+
+  /* ---------- 最近一次成绩卡（便当盒小格） ---------- */
+  /* 没有成绩 / 接口暂时连不上时的占位卡，保证这一块始终可见 */
+  function renderRecentPlaceholder(text) {
+    if (!recentSection) return;
+    recentSection.hidden = false;
+    recentCard.innerHTML =
+      '<div class="recent-card-inner">' +
+        '<span class="recent-mini-label">' + esc(text) + '</span>' +
+      '</div>';
+  }
+
+  function renderRecent(data) {
+    var list = (data && data.sessions) || [];
+    if (!list.length) {
+      renderRecentPlaceholder("还没有面试记录，先去练一次吧～");
+      return;
+    }
+    var latest = list[0];
+    var score = (latest.overall === null || latest.overall === undefined)
+      ? "--" : Number(latest.overall).toFixed(1);
+    recentSection.hidden = false;
+    recentCard.innerHTML =
+      '<div class="recent-card-inner">' +
+        '<span class="recent-mini-label">最近一次 · ' + esc(latest.position_name || "面试") + '</span>' +
+        '<div class="recent-mini-score">' + score + '<span style="font-size:13px;color:var(--text-muted);font-weight:400"> / 5.0</span></div>' +
+        '<div class="recent-mini-meta">' + formatCreated(latest.created_at) + '</div>' +
+      '</div>';
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   function renderPositions(data) {
@@ -79,6 +155,15 @@
       emptyTip.hidden = false;
       emptyTip.textContent = "岗位加载失败，请稍后重试";
     });
+
+    /* 最近成绩：接口失败也显示占位卡，保证这一块不再消失 */
+    if (window.API.getSessions) {
+      window.API.getSessions(20).then(renderRecent).catch(function () {
+        renderRecentPlaceholder("最近成绩暂时读不到，等后端连上会自动显示～");
+      });
+    } else {
+      renderRecentPlaceholder("还没有面试记录，先去练一次吧～");
+    }
   }
 
   if (document.readyState === "loading") {

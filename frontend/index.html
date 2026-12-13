@@ -5,13 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI 模拟面试 - 首页</title>
   <link rel="stylesheet" href="css/style.css">
-  <!--
-    T-C-01 阶段说明：
-    本页目前是静态骨架，内容为占位。
-    T-C-02 会改成：进来先调 API.getPing() 显示服务状态，
-    再调 API.getPositions() 动态渲染岗位卡，点按钮创建会话后跳转。
-    现在页面不加载任何 js，双击即可打开，不会报错。
-  -->
 </head>
 <body>
 
@@ -22,67 +15,104 @@
         AI 模拟面试
         <span class="brand-tag">大学生面试能力训练</span>
       </div>
-      <!-- 服务状态条：T-C-02 接入 getPing() 后按 llm_ok 切换 is-ok / is-warn / is-error -->
-      <div class="status-bar" id="statusBar">
-        <span class="dot"></span>
-        <span id="statusText">正在检查服务…</span>
+      <div class="header-right">
+        <div class="status-bar" id="statusBar">
+          <span class="dot"></span>
+          <span id="statusText">正在检查服务…</span>
+        </div>
       </div>
     </div>
   </header>
 
   <main class="container">
 
-    <!-- ---------------- 标题区 ---------------- -->
-    <section class="hero">
-      <h1>选一个岗位，开始模拟面试</h1>
-      <p>AI 会根据你的回答判断是否追问，结束后生成四维能力评分报告。</p>
+    <!-- ================= 模式选择视图（默认） ================= -->
+    <section id="modeView">
+
+      <div class="hero hero-home">
+        <div class="hero-copy">
+          <span class="hero-badge">v0.2 · 全新改版</span>
+          <h1>你好呀，想练点什么？</h1>
+          <p>选一个模式开始吧。第一次来？右下角的齿轮里随时能找到使用说明。</p>
+        </div>
+        <div class="hero-mascot" aria-hidden="true">
+          <svg viewBox="0 0 160 160" class="mascot-svg">
+            <path d="M30 62 L36 18 L70 46 Z" fill="var(--cat-body)"/>
+            <path d="M130 62 L124 18 L90 46 Z" fill="var(--cat-body)"/>
+            <path d="M38 55 L41 30 L59 47 Z" fill="var(--cat-inner)"/>
+            <path d="M122 55 L119 30 L101 47 Z" fill="var(--cat-inner)"/>
+            <ellipse cx="80" cy="90" rx="58" ry="52" fill="var(--cat-body)"/>
+            <g class="cat-eye">
+              <ellipse cx="59" cy="84" rx="15" ry="17" fill="#fff"/>
+              <circle cx="62" cy="87" r="9" fill="var(--cat-eye)"/>
+              <circle cx="59" cy="83" r="3" fill="#fff"/>
+            </g>
+            <g class="cat-eye">
+              <ellipse cx="101" cy="84" rx="15" ry="17" fill="#fff"/>
+              <circle cx="98" cy="87" r="9" fill="var(--cat-eye)"/>
+              <circle cx="95" cy="83" r="3" fill="#fff"/>
+            </g>
+            <ellipse cx="45" cy="103" rx="10" ry="6" fill="var(--cat-cheek)"/>
+            <ellipse cx="115" cy="103" rx="10" ry="6" fill="var(--cat-cheek)"/>
+            <path d="M73 101 L80 107 L87 101 Z" fill="var(--cat-cheek)"/>
+            <path d="M80 107 Q80 114 73 112 M80 107 Q80 114 87 112" fill="none" stroke="var(--cat-eye)" stroke-width="2" stroke-linecap="round"/>
+            <line x1="30" y1="98" x2="52" y2="101" stroke="var(--cat-eye)" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="30" y1="108" x2="52" y2="107" stroke="var(--cat-eye)" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="130" y1="98" x2="108" y2="101" stroke="var(--cat-eye)" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="130" y1="108" x2="108" y2="107" stroke="var(--cat-eye)" stroke-width="1.6" stroke-linecap="round"/>
+            <ellipse cx="126" cy="130" rx="16" ry="12" fill="var(--cat-body)"/>
+            <ellipse cx="126" cy="139" rx="7" ry="4" fill="var(--cat-inner)"/>
+          </svg>
+          <span class="mascot-name">小面 · 你的面试搭子</span>
+        </div>
+      </div>
+
+      <div class="mode-grid">
+        <button class="mode-card is-primary" type="button" data-action="start">
+          <span class="mode-icon">✎</span>
+          <span class="mode-title">开始面试</span>
+          <span class="mode-desc">选岗位、AI 追问、出评分报告</span>
+          <span class="mode-arrow">→</span>
+        </button>
+        <button class="mode-card" type="button" data-action="history">
+          <span class="mode-icon">▤</span>
+          <span class="mode-title">历史报告</span>
+          <span class="mode-desc">回看以前的成绩和点评</span>
+          <span class="mode-tag">第二批</span>
+        </button>
+        <button class="mode-card" type="button" data-action="match">
+          <span class="mode-icon">◎</span>
+          <span class="mode-title">简历匹配</span>
+          <span class="mode-desc">贴简历，推荐适合的岗位</span>
+          <span class="mode-tag">第二批</span>
+        </button>
+      </div>
+
+      <section class="recent-section" id="recentSection" hidden>
+        <h2>最近一次面试</h2>
+        <div id="recentCard"></div>
+      </section>
+
     </section>
 
-    <!-- ---------------- 岗位卡（T-C-02 改为由接口渲染） ---------------- -->
-    <section class="position-grid" id="positionGrid">
-
-      <!-- 岗位一：Java 后端开发 -->
-      <article class="position-card" data-position-id="java-backend">
-        <h2>Java 后端开发</h2>
-        <p class="desc">面向校招 Java 后端岗位的模拟面试，覆盖集合、并发、JVM 与常用框架。</p>
-        <ul class="focus-list">
-          <li>Java 基础</li>
-          <li>并发与线程池</li>
-          <li>JVM</li>
-          <li>Spring</li>
-          <li>MySQL</li>
-          <li>Redis</li>
-          <li>系统设计</li>
-        </ul>
-        <button class="btn btn-primary" type="button">开始模拟面试</button>
-      </article>
-
-      <!-- 岗位二：Web 前端开发 -->
-      <article class="position-card" data-position-id="web-frontend">
-        <h2>Web 前端开发</h2>
-        <p class="desc">面向校招 Web 前端岗位的模拟面试，覆盖语言核心、浏览器原理与工程化。</p>
-        <ul class="focus-list">
-          <li>HTML/CSS</li>
-          <li>JavaScript 核心</li>
-          <li>浏览器渲染</li>
-          <li>网络与缓存</li>
-          <li>框架原理</li>
-          <li>工程化</li>
-        </ul>
-        <button class="btn btn-primary" type="button">开始模拟面试</button>
-      </article>
-
+    <!-- ================= 岗位选择视图（点"开始面试"后显示） ================= -->
+    <section id="positionsView" hidden>
+      <button class="back-btn" id="backBtn" type="button">← 返回主菜单</button>
+      <div class="hero">
+        <h1>选一个岗位</h1>
+        <p>AI 会针对岗位提问，根据你的回答决定是否追问。</p>
+      </div>
+      <section class="position-grid" id="positionGrid"></section>
+      <p class="empty-tip" id="emptyTip" hidden>暂无可用岗位，请联系管理员</p>
     </section>
-
-    <!-- 空态：接口返回 positions 为空数组时显示（T-C-02 接管） -->
-    <p class="empty-tip" id="emptyTip" hidden>暂无可用岗位，请联系管理员</p>
 
   </main>
 
-  <footer class="app-footer">AI 模拟面试系统 · v0.1.0</footer>
-<script src="js/mock.js"></script>
-<script src="js/api.js"></script>
-<script src="js/home.js"></script>
+  <footer class="app-footer">AI 模拟面试系统 · v0.2.0</footer>
 
+  <script src="js/mock.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/home.js"></script>
 </body>
 </html>
