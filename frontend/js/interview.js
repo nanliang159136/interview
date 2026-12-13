@@ -102,10 +102,17 @@
     }
   }
 
+  /* 思考中的计时器。为什么要显示秒数：模型网络抖动时后端会重试，学生只看到三个点在跳，
+     完全分不清"在思考"还是"卡死了"。把秒数显示出来，超过 8 秒再补一句"正在重试"，
+     等待就从"疑似死机"变成"能理解的过程"。 */
+  var thinkingTimer = null;
+
   function showThinking(on) {
     var old = document.getElementById("thinkingRow");
     if (old) old.parentNode.removeChild(old);
+    if (thinkingTimer) { clearInterval(thinkingTimer); thinkingTimer = null; }
     if (!on) return;
+
     var row = document.createElement("div");
     row.className = "chat-row is-interviewer";
     row.id = "thinkingRow";
@@ -114,10 +121,25 @@
     var dot = document.createElement("span");
     dot.className = "thinking";
     dot.innerHTML = "<span></span><span></span><span></span>";
+    var label = document.createElement("span");
+    label.className = "thinking-label";
+    label.textContent = "面试官思考中…";
     bubble.appendChild(dot);
+    bubble.appendChild(label);
     row.appendChild(bubble);
     chatArea.appendChild(row);
     chatArea.scrollTop = chatArea.scrollHeight;
+
+    var startedAt = Date.now();
+    thinkingTimer = setInterval(function () {
+      var seconds = Math.floor((Date.now() - startedAt) / 1000);
+      if (seconds >= 8) {
+        label.textContent = "面试官思考中… " + seconds + " 秒，网络有点慢，正在重试";
+      } else if (seconds >= 3) {
+        label.textContent = "面试官思考中… " + seconds + " 秒";
+      }
+      chatArea.scrollTop = chatArea.scrollHeight;
+    }, 1000);
   }
 
   function renderQuestion(q) {
@@ -208,8 +230,26 @@
       busy = false;
       sendBtn.disabled = false;
       sendBtn.textContent = "发送";
+
+      /* INVALID_INPUT 的真实含义是「你提交的题已经不是当前题了」——也就是说，
+         上一次提交其实成功了，只是响应慢到学生以为卡住、又按了一次。
+         这时候千万不能把旧题塞回去让他重答：旧 qid 永远对不上，会一直 400 死循环，
+         只能手动刷新页面才能出来。正确处理是直接拉当前题继续，等于帮他跳过。 */
+      if (e && e.code === "INVALID_INPUT") {
+        addBubble("面试官", "面试官", "刚才那次回答我收到了，我们继续下一题。", true);
+        window.API.getQuestion(sid).then(function (q) {
+          renderQuestion(q);
+        }).catch(function () {
+          addBubble("面试官", "面试官", "题目没拉到，请刷新页面继续。", true);
+        });
+        return;
+      }
+
       currentQ = { qid: qid, question: "（刚才那题提交失败，请把回答再说一遍）", is_follow_up: false, index: 0, total: 1 };
-      alert("提交失败：" + e.message);
+      var tip = (e && e.code === "TIMEOUT")
+        ? "等待超时。可能后端已经收到你的回答了，建议刷新页面看看当前到第几题，不要重复提交。"
+        : ("提交失败：" + e.message);
+      alert(tip);
     });
   }
 

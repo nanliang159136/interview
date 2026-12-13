@@ -53,10 +53,25 @@ window.API = (function () {
     return err;
   }
 
+  /* 单个请求的最长等待时间。
+     为什么要加：fetch 默认没有超时，后端一旦卡住（模型网络异常重试），
+     页面就会无限转圈，学生只能刷新 —— 实测出现过 22 秒的作答请求和随后的死循环。
+     40 秒覆盖最慢的「生成报告」与「语音转写」，又不至于真的无限等下去。 */
+  var REQUEST_TIMEOUT_MS = 40000;
+
   /* 基础请求：负责拼地址、校状态码、解析 JSON */
   function request(path, options) {
     var opts = options || {};
+    var controller = null;
+    var timer = null;
+    if (typeof AbortController !== "undefined") {
+      controller = new AbortController();
+      opts.signal = controller.signal;
+      timer = setTimeout(function () { controller.abort(); }, REQUEST_TIMEOUT_MS);
+    }
+
     return fetch(API_BASE + path, opts).then(function (res) {
+      if (timer) { clearTimeout(timer); }
       return res.json().catch(function () {
         /* 后端返回了非 JSON（例如网关报错页），给一个兜底对象 */
         return null;
@@ -66,12 +81,20 @@ window.API = (function () {
         }
         return payload;
       });
-    }, function () {
+    }, function (err) {
+      if (timer) { clearTimeout(timer); }
+      /* 主动中止：说明等太久了，给一句人话，别让用户对着"加载中"猜 */
+      if (err && err.name === "AbortError") {
+        var timeoutError = new Error("等待后端超时（超过 " + (REQUEST_TIMEOUT_MS / 1000) + " 秒），请重试或刷新页面");
+        timeoutError.code = "TIMEOUT";
+        timeoutError.status = 0;
+        throw timeoutError;
+      }
       /* 连 catch 都没走到，说明网络层就断了（后端没启动 / 端口不对 / 被墙） */
-      var err = new Error("无法连接后端服务，请确认服务已启动");
-      err.code = "NETWORK_ERROR";
-      err.status = 0;
-      throw err;
+      var netError = new Error("无法连接后端服务，请确认服务已启动");
+      netError.code = "NETWORK_ERROR";
+      netError.status = 0;
+      throw netError;
     });
   }
 

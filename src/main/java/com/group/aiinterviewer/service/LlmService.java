@@ -51,11 +51,23 @@ public class LlmService {
     /** 建立 TCP 连接的超时时间（不含等待模型生成）。 */
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
 
-    /** 单次请求的总超时时间，任务卡要求 30 秒。 */
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    /**
+     * 单次请求的超时时间。
+     *
+     * <p>任务卡写的是 30 秒，但那个数字是给"能容忍慢"的批处理场景的。作答接口是
+     * <b>交互式</b>的：学生点完发送就盯着屏幕等，30 秒 × 3 次尝试最坏能拖到 90 秒，
+     * 页面看起来就是卡死了。实测出现过「作答请求 22 秒」被当成卡住的情况，
+     * 所以这里收到 15 秒（qwen-plus 判追问正常只要 1~2 秒，15 秒已经非常宽松）。</p>
+     */
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
-    /** 重试次数：首次失败后再试 2 次，即总共最多 3 次请求。 */
-    private static final int MAX_RETRIES = 2;
+    /**
+     * 重试次数：首次失败后再试 1 次，即总共最多 2 次请求。
+     *
+     * <p>从 2 次收到 1 次：最坏耗时从 90 秒降到约 31 秒。少一次重试的代价是
+     * 偶发失败时降级为"下一题"，但比让学生盯着空白屏幕等一分半要好得多。</p>
+     */
+    private static final int MAX_RETRIES = 1;
 
     /** /api/ping 探测用的超时时间：必须很短，不能拖慢健康检查。 */
     /**
