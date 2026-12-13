@@ -22,10 +22,10 @@ import com.group.aiinterviewer.service.LlmService;
 public final class LlmSelfTest {
 
     /** 默认服务地址，和 application.properties 里的默认值保持一致。 */
-    private static final String DEFAULT_BASE_URL = "https://api.deepseek.com";
+    private static final String DEFAULT_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1";
 
     /** 默认模型名。 */
-    private static final String DEFAULT_MODEL = "deepseek-chat";
+    private static final String DEFAULT_MODEL = "qwen-plus";
 
     /** 自测用的提问。 */
     private static final String SELF_TEST_QUESTION = "用一句话介绍你自己";

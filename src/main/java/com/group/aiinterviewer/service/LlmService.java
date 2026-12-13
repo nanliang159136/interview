@@ -163,11 +163,11 @@ public class LlmService {
      * @param model   模型名
      */
     public LlmService(@Value("${llm.api-key:}") String apiKey,
-                      @Value("${llm.base-url:https://api.deepseek.com}") String baseUrl,
-                      @Value("${llm.model:deepseek-chat}") String model) {
+                      @Value("${llm.base-url:https://dashscope.aliyuncs.com/compatible-mode/v1}") String baseUrl,
+                      @Value("${llm.model:qwen-plus}") String model) {
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.baseUrl = normalizeBaseUrl(baseUrl);
-        this.model = (model == null || model.isBlank()) ? "deepseek-chat" : model.trim();
+        this.model = (model == null || model.isBlank()) ? "qwen-plus" : model.trim();
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(CONNECT_TIMEOUT)
                 .build();
@@ -575,14 +575,14 @@ public class LlmService {
     }
 
     /**
-     * 规范化 baseUrl：去空格、去结尾斜杠，空值回落到 DeepSeek 官方地址。
+     * 规范化 baseUrl：去空格、去结尾斜杠，空值回落到百炼的 OpenAI 兼容地址。
      *
      * @param rawBaseUrl 原始配置值
      * @return 规范化后的地址（不带结尾斜杠）
      */
     private static String normalizeBaseUrl(String rawBaseUrl) {
         String normalized = (rawBaseUrl == null || rawBaseUrl.isBlank())
-                ? "https://api.deepseek.com"
+                ? "https://dashscope.aliyuncs.com/compatible-mode/v1"
                 : rawBaseUrl.trim();
         while (normalized.endsWith("/")) {
             normalized = normalized.substring(0, normalized.length() - 1);
