@@ -79,10 +79,11 @@
 |---|---|---|
 | `resume_text` | string | 简历正文，**1~2000 字**；为空或超 2000 字后端返回 400 |
 
-**成功响应**：
+**成功响应（匹配到岗位）**：
 
 ```json
 {
+  "matched": true,
   "recommended": "java-backend",
   "position_name": "Java 后端开发",
   "reason": "提到 Spring Boot、MySQL 和接口开发经验，与后端岗位匹配",
@@ -93,13 +94,32 @@
 }
 ```
 
+**成功响应（这份简历跟两个技术岗位都没关系）**：
+
+```json
+{
+  "matched": false,
+  "recommended": "",
+  "position_name": "暂不合适",
+  "reason": "简历是幼儿园教师和仓库管理经历，无任何技术栈或开发项目描述",
+  "confidence": 0.15,
+  "alternatives": []
+}
+```
+
+> 为什么会有第二种：早先提示词强制模型必须从两个岗位里选一个，结果一份幼师简历被推荐成
+> 「Web 前端开发 80%」，理由还是「简历里没有 Java/MySQL 关键词」。这种硬凑比说"不合适"更伤信任，
+> 所以加了 `matched` 字段。**前端必须按它来决定要不要显示「用这个岗位面试」按钮** ——
+> `recommended` 为空时拿它去 `createSession` 会返回 400。
+
 | 字段 | 类型 | 前端怎么处理 |
 |---|---|---|
-| `recommended` | string | **推荐岗位 id（注意不是 position_id）**，只会是 `java-backend` 或 `web-frontend` |
-| `position_name` | string | 岗位中文名，显示在结果卡片上 |
-| `reason` | string | 一句话推荐理由，直接显示 |
-| `confidence` | number | 0~1 的小数，画成进度条（如 0.8 → 80%） |
-| `alternatives` | array | 备选岗位数组，每项含 `position_id` / `position_name` / `reason` |
+| `matched` | boolean | **新增**。`false` = 这份简历不适合这两个岗位；此时不要显示「用这个岗位面试」按钮 |
+| `recommended` | string | **推荐岗位 id（注意不是 position_id）**；只会是 `java-backend` 或 `web-frontend`，`matched=false` 时是空字符串 |
+| `position_name` | string | 岗位中文名，显示在结果卡片上；`matched=false` 时是「暂不合适」 |
+| `reason` | string | 一句话推荐理由，直接显示（`matched=false` 时说明这份简历是什么背景、建议怎么做） |
+| `confidence` | number | 0~1 的小数，画成进度条（如 0.8 → 80%）；`matched=false` 时不超过 0.2 |
+| `alternatives` | array | 备选岗位数组，每项含 `position_id` / `position_name` / `reason`；`matched=false` 时是空数组 |
 
 **失败**：`resume_text` 为空或 >2000 字 → HTTP 400，`message` 是中文，**直接用现成的错误处理显示**（`{error:{code,message}}`）。
 
@@ -147,11 +167,11 @@
 
 **mock.js 要新增 2 份假数据**：
 - `MOCK_SESSIONS`：`{total, sessions:[...]}`，至少覆盖 done/partial/empty 三态 + 一个 `overall:null`
-- `MOCK_MATCH`：`{recommended, position_name, reason, confidence, alternatives}`
+- `MOCK_MATCH`：`{matched, recommended, position_name, reason, confidence, alternatives}`（`matched` 是后加的，别忘了给个 `true`）
 
 **三个功能页接线**：
 - 历史记录页：调 `getSessions(20)` → 列表；`created_at` 格式化成 `MM-DD HH:mm`；`overall==null` 显示 `--`；点条目跳 `report.html?sid=...`
-- 简历匹配页：调 `matchResume(text)` → 结果卡（推荐岗位 + reason + confidence 进度条 + alternatives）；点"用这个岗位面试"→ `createSession(recommended)` → 跳面试页
+- 简历匹配页：调 `matchResume(text)` → 结果卡（推荐岗位 + reason + confidence 进度条 + alternatives）；点"用这个岗位面试"→ `createSession(recommended)` → 跳面试页。**`matched === false` 时不要显示这个按钮**，`recommended` 为空会 400
 - 提建议：先用本地版（localStorage），不调接口
 
 **联调顺序**：接口下午上线后，把 api.js 里新接口路径确认一遍，直接用真数据跑；旧接口不用动。
