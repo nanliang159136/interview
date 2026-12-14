@@ -5,7 +5,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.group.aiinterviewer.common.ApiException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,12 +61,6 @@ public class PositionMatchService {
      * 只要简历里既没有前端词也没有后端词，就说明它其实没有依据。</p>
      */
     private static final double NO_SIGNAL_MAX_CONFIDENCE = 0.35;
-
-    /** 前端/后端各自的特征词，命中越多越倾向该岗位。 */
-    private static final List<String> FRONTEND_SIGNALS = List.of(
-            "前端", "vue", "react", "html", "css", "javascript", "js", "页面", "组件", "样式", "浏览器", "小程序");
-    private static final List<String> BACKEND_SIGNALS = List.of(
-            "后端", "java", "spring", "mysql", "数据库", "接口", "jvm", "并发", "redis", "服务端", "sql");
 
     private static final String SYSTEM_PROMPT = """
             你是一位校招岗位顾问，负责根据学生的简历或自我介绍，判断他更适合哪个技术岗位。
@@ -262,8 +259,9 @@ public class PositionMatchService {
      * @return true 表示至少命中一个技术特征词
      */
     private boolean hasAnyTechSignal(String text) {
-        String lower = text == null ? "" : text.toLowerCase();
-        return countHits(lower, FRONTEND_SIGNALS) + countHits(lower, BACKEND_SIGNALS) > 0;
+        String lower = text == null ? "" : text.toLowerCase(Locale.ROOT);
+        return positionService.listAll().positions().stream()
+                .anyMatch(position -> countHits(lower, positionService.matchSignalsOf(position.id())) > 0);
     }
 
     /**
@@ -281,42 +279,49 @@ public class PositionMatchService {
     }
 
     /**
-     * 关键词降级：数一数简历里哪边的特征词更多。
+     * 关键词降级：数一数简历里哪个岗位的特征词最多。
+     *
+     * <p>为什么不再写成"前端 vs 后端"二选一：岗位已经从 2 个扩到 4 个，
+     * 二选一逻辑会让测试开发、数据开发永远匹配不到（任何简历都被塞进前两个岗位）。
+     * 现在按<b>任意岗位数</b>排序取最高，特征词从
+     * {@link PositionService#matchSignalsOf(String)} 取，加岗位不用改这里。</p>
+     *
+     * <p>全岗 0 命中时沿用「暂不合适」，不硬塞岗位 —— 这条是 12/14 修过的老问题：
+     * 一份幼师简历曾被推荐成「Web 前端开发 80%」。</p>
      *
      * @param text 简历文字
      * @return 推荐结果（置信度标 0.5，如实说明这只是粗略判断）
      */
     private MatchResult keywordFallback(String text) {
-        String lower = text.toLowerCase();
-        int frontendHits = countHits(lower, FRONTEND_SIGNALS);
-        int backendHits = countHits(lower, BACKEND_SIGNALS);
+        String lower = text.toLowerCase(Locale.ROOT);
 
-        // 两边一个词都没命中：以前是"谁多选谁"，0 : 0 就默认塞给后端或前端，
-        // 于是幼师、销售的简历也会被"推荐"成技术岗位。现在直接说暂不合适。
-        if (frontendHits == 0 && backendHits == 0) {
-            return new MatchResult(
-                    "", NOT_MATCHED_NAME, notMatchedReason(text),
+        // 按命中数从多到少；同分时保持岗位定义顺序，保证同一份简历每次结果一致
+        List<PositionService.Position> ranked = positionService.listAll().positions().stream()
+                .map(position -> Map.entry(position,
+                        countHits(lower, positionService.matchSignalsOf(position.id()))))
+                .filter(entry -> entry.getValue() > 0)
+                .sorted(Map.Entry.<PositionService.Position, Integer>comparingByValue(Comparator.reverseOrder()))
+                .map(Map.Entry::getKey)
+                .toList();
+
+        if (ranked.isEmpty()) {
+            return new MatchResult("", NOT_MATCHED_NAME, notMatchedReason(text),
                     NOT_MATCHED_MAX_CONFIDENCE, List.of(), false);
         }
 
-        boolean pickFrontend = frontendHits > backendHits;
-        String recommendedId = pickFrontend ? "web-frontend" : "java-backend";
-        String otherId = pickFrontend ? "java-backend" : "web-frontend";
-
-        String reason = "从简历里识别到更多「"
-                + (pickFrontend ? "前端" : "后端")
-                + "」相关的技术关键词（" + (pickFrontend ? frontendHits : backendHits)
-                + " 处），暂时推荐这个岗位。";
+        PositionService.Position best = ranked.get(0);
+        int bestHits = countHits(lower, positionService.matchSignalsOf(best.id()));
+        String reason = "从简历里识别到最多「" + best.name() + "」相关的技术关键词（"
+                + bestHits + " 处），暂时推荐这个岗位。";
 
         List<Alternative> alternatives = new ArrayList<>();
-        positionService.findById(otherId).ifPresent(other -> alternatives.add(
-                new Alternative(otherId, other.name(),
-                        "简历里也出现了「" + (pickFrontend ? "后端" : "前端") + "」相关内容，可以一试。")));
+        for (PositionService.Position other : ranked.subList(1, Math.min(ranked.size(), 3))) {
+            int otherHits = countHits(lower, positionService.matchSignalsOf(other.id()));
+            alternatives.add(new Alternative(other.id(), other.name(),
+                    "简历里也有 " + otherHits + " 处与" + other.name() + "相关的内容，可以一试。"));
+        }
 
-        String name = positionService.findById(recommendedId)
-                .map(PositionService.Position::name)
-                .orElse(recommendedId);
-        return new MatchResult(recommendedId, name, reason, FALLBACK_CONFIDENCE, alternatives);
+        return new MatchResult(best.id(), best.name(), reason, FALLBACK_CONFIDENCE, alternatives);
     }
 
     /**
@@ -329,15 +334,69 @@ public class PositionMatchService {
     private int countHits(String lowerText, List<String> signals) {
         int hits = 0;
         for (String signal : signals) {
-            int from = 0;
-            while (true) {
-                int index = lowerText.indexOf(signal, from);
-                if (index < 0) {
-                    break;
+            // 纯英文/数字的词要按"整词"匹配：否则 "mysql" 里的 "sql" 会被算成 1 次命中，
+            // 一份纯后端简历就凭空多了数据开发的分数（实测把这个岗位排到了备选第一位）。
+            if (isAsciiWord(signal)) {
+                hits += countAsciiWordHits(lowerText, signal);
+            } else {
+                int from = 0;
+                while (true) {
+                    int index = lowerText.indexOf(signal, from);
+                    if (index < 0) {
+                        break;
+                    }
+                    hits++;
+                    from = index + signal.length();
                 }
-                hits++;
-                from = index + signal.length();
             }
+        }
+        return hits;
+    }
+
+    /**
+     * 是否是纯 ASCII 的单词型特征词（如 {@code sql}、{@code vue}）。
+     *
+     * <p>中文词不做整词判断：中文没有空格分词，用 indexOf 的包含判断才是对的。</p>
+     *
+     * @param signal 特征词
+     * @return true 表示需要按整词匹配
+     */
+    private boolean isAsciiWord(String signal) {
+        if (signal.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < signal.length(); i++) {
+            char c = signal.charAt(i);
+            if (c > 127 || !Character.isLetterOrDigit(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 统计整词命中次数：前后必须不是字母或数字。
+     *
+     * @param lowerText 已转小写的文本
+     * @param word      小写特征词
+     * @return 命中次数
+     */
+    private int countAsciiWordHits(String lowerText, String word) {
+        int hits = 0;
+        int from = 0;
+        while (true) {
+            int index = lowerText.indexOf(word, from);
+            if (index < 0) {
+                break;
+            }
+            int before = index - 1;
+            int after = index + word.length();
+            boolean leftOk = before < 0 || !Character.isLetterOrDigit(lowerText.charAt(before));
+            boolean rightOk = after >= lowerText.length() || !Character.isLetterOrDigit(lowerText.charAt(after));
+            if (leftOk && rightOk) {
+                hits++;
+            }
+            from = index + word.length();
         }
         return hits;
     }

@@ -233,8 +233,10 @@ public class InterviewService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "position_id 不能为空");
         }
         if (positionService.findById(normalized).isEmpty()) {
+            // 不再写死两个岗位名：岗位会扩，文案跟着 positionService 走
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT",
-                    "不支持的岗位 position_id：" + normalized + "，当前支持 java-backend、web-frontend");
+                    "不支持的岗位 position_id：" + normalized + "，当前支持："
+                            + supportedPositionIds());
         }
 
         Session session = sessionStore.create(normalized);
@@ -486,6 +488,17 @@ public class InterviewService {
         String feedback = orDefault(modelDecision.feedback(), DEFAULT_FEEDBACK_NEXT_QUESTION);
         record.setFeedback(feedback);
         return new Decision(NEXT_QUESTION, false, feedback, null);
+    }
+
+    /**
+     * 当前支持的岗位 id，逗号拼接，用于报错文案。
+     *
+     * @return 形如 {@code java-backend、web-frontend、qa-test、data-dev}
+     */
+    private String supportedPositionIds() {
+        return positionService.listAll().positions().stream()
+                .map(PositionService.Position::id)
+                .collect(java.util.stream.Collectors.joining("、"));
     }
 
     /**
