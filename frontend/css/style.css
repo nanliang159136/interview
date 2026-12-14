@@ -512,6 +512,14 @@ body {
   40% { opacity: 1; }
 }
 
+/* 思考中的文字（含已等待秒数）：点旁边的一行小字，让等待有进度感 */
+.thinking-label {
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+  vertical-align: middle;
+}
+
 /* 错误提示条：贴在气泡里，不丢已输入文字 */
 .error-tip {
   margin-top: 10px;
