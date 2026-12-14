@@ -2,6 +2,7 @@ package com.group.aiinterviewer.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -67,8 +68,10 @@ class PositionMatchServiceTest {
         assertFalse(result.reason().isBlank());
         // 降级时置信度固定 0.5，如实反映"这只是关键词猜的"
         assertEquals(0.5, result.confidence(), 1e-9);
-        assertEquals(1, result.alternatives().size());
-        assertEquals("java-backend", result.alternatives().get(0).positionId());
+        // 岗位扩到 4 个后，备选是"命中数 > 0 的其它岗位"；这份简历只命中前端词，
+        // 所以备选可能为空 —— 断言它不重复推荐岗位即可，不再假设一定有一个备选。
+        result.alternatives().forEach(alt ->
+                assertNotEquals(result.recommended(), alt.positionId(), "备选不应等于推荐岗位"));
     }
 
     @Test
@@ -79,7 +82,45 @@ class PositionMatchServiceTest {
         assertEquals("java-backend", result.recommended());
         assertEquals("Java 后端开发", result.positionName());
         assertEquals(0.5, result.confidence(), 1e-9);
-        assertEquals("web-frontend", result.alternatives().get(0).positionId());
+        result.alternatives().forEach(alt ->
+                assertNotEquals(result.recommended(), alt.positionId(), "备选不应等于推荐岗位"));
+    }
+
+    @Test
+    @DisplayName("模型不可用 + 测试岗关键词 → 降级推荐 qa-test（不再只认前后端）")
+    void fallbackToQaTest() {
+        String resume = "做过接口测试，用 Postman 写断言，用 pytest 做过自动化，"
+                + "会设计等价类和边界值用例，熟悉缺陷管理和回归流程，也做过 JMeter 压测。";
+
+        PositionMatchService.MatchResult result = service.match(resume);
+
+        assertEquals("qa-test", result.recommended(), "四个岗位里应该选中测试开发");
+        assertEquals("测试开发工程师", result.positionName());
+        assertEquals(0.5, result.confidence(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("模型不可用 + 数据岗关键词 → 降级推荐 data-dev")
+    void fallbackToDataDev() {
+        String resume = "做过数仓开发，用 Hive 和 Spark 写 ETL 任务，用 Python 和 pandas 做数据清洗，"
+                + "负责指标口径定义和数据质量校验。";
+
+        PositionMatchService.MatchResult result = service.match(resume);
+
+        assertEquals("data-dev", result.recommended(), "四个岗位里应该选中数据开发");
+        assertEquals("数据开发工程师", result.positionName());
+    }
+
+    @Test
+    @DisplayName("mysql 里的 sql 不算数据开发命中（整词匹配）")
+    void asciiSignalsMatchWholeWordOnly() {
+        // 只有 mysql，没有独立的 sql 关键词：不应该给数据开发加分
+        PositionMatchService.MatchResult result = service.match(
+                "用 MySQL 存数据，写过一些 Java 接口，熟悉 Spring Boot 和 Redis。");
+
+        assertEquals("java-backend", result.recommended());
+        result.alternatives().forEach(alt ->
+                assertNotEquals("data-dev", alt.positionId(), "mysql 不应被算成 sql 命中"));
     }
 
     @Test
