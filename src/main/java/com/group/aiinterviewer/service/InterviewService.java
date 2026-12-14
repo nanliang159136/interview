@@ -71,24 +71,75 @@ public class InterviewService {
     private static final int MAX_ROUNDS_PER_QUESTION = 1 + MAX_FOLLOW_UP_COUNT;
 
     /**
-     * 回答短于这个字数（trim 后）视为「过于简短」。
+     * 出现这些词，<b>有可能</b>是在表达放弃 —— 但还必须通过 {@link #isAbandon} 的第二道判断。
      *
-     * <p><b>注意它已经不再等同于「放弃作答」</b>：早先的实现把这个条件当成放弃，
-     * 结果学生只打了四个字（比如「线程安全」）就被记成 abandoned，报告直接变成 partial，
-     * 而且题目被悄悄换掉、连一句点评都没有 —— 实测这个体验非常糟。
-     * 现在的处理是：短答案只是「不追问、直接换题」，不记 abandoned。</p>
+     * <p>为什么不能裸匹配就判放弃：中文里「不会」是极常见的正常表达。
+     * 实测学生答「BFC 元素<b>不会</b>和浮动元素重叠，因此可以清除浮动……」，
+     * 一句 70 多字的正经回答，因为里面有「不会」两个字被判定成放弃，
+     * 题目被静默换掉、连一句点评都没有。同类误判还有「<b>没做过</b>这个需求，但我理解是……」
+     * 「不会阻塞主线程，因为用了异步」。</p>
      */
-    private static final int MIN_ANSWER_LENGTH = 10;
+    private static final List<String> ABANDON_KEYWORDS = List.of(
+            "不知道", "不清楚", "不了解", "不熟悉", "不会", "答不上来", "说不出来",
+            "没做过", "没接触过", "没学过", "没用过", "忘了", "不记得", "跳过", "换一题");
 
-    /** 命中这些词就认为学生放弃作答（这才是真正的 abandoned）。 */
-    private static final List<String> ABANDON_KEYWORDS =
-            List.of("不知道", "不会", "没做过", "忘了", "跳过");
+    /**
+     * 把「放弃词」和「语气词」全部剥掉之后，剩下的字数不超过这个值，才算「整句就是在说放弃」。
+     *
+     * <p>取值 6 的依据（左为剩余内容，都在 6 以内 → 判放弃）：</p>
+     * <ul>
+     *   <li>「不知道」→ 剩 0 字</li>
+     *   <li>「这个我是真的不知道啊」→ 剩 0 字（「这个/我/是/真/的/啊」都是语气词）</li>
+     *   <li>「不好意思，这题没学过」→ 剩 0 字</li>
+     * </ul>
+     * <p>反例（剩余远大于 6 → 不判放弃，交给模型判断）：</p>
+     * <ul>
+     *   <li>「不会重叠，因为 BFC 是独立渲染区域」→ 剩 10 字以上</li>
+     *   <li>「没做过这个功能，但我理解要用消息队列削峰」→ 剩 12 字以上</li>
+     * </ul>
+     */
+    private static final int ABANDON_RESIDUE_MAX = 6;
+
+    /**
+     * 判定「整句是不是放弃」时先剥掉的语气词 / 填充词 / 指代词。
+     *
+     * <p>剥它们的目的是让「这个我是真的不知道啊」和「不知道」在下游看来是同一句话。
+     * 注意这里<b>只放不携带任何信息的词</b>：一旦放了「原理」「实现」这类实词，
+     * 正经回答的剩余内容就会被误判成空。</p>
+     */
+    private static final List<String> ABANDON_FILLERS = List.of(
+            "这个", "这道", "这题", "那道", "题目", "问题", "知识点", "内容", "方面",
+            "我", "也", "真", "的", "是", "确实", "其实", "就", "还", "比较", "有点",
+            "一下", "暂时", "目前", "之前", "以前", "抱歉", "不好意思", "对不起",
+            "啊", "呀", "吧", "呢", "嗯", "呃", "额", "哦", "噢", "哎", "唉", "了");
 
     /** 模型没给点评时的兜底文案。 */
     private static final String DEFAULT_FEEDBACK_NEXT_QUESTION = "收到，我们看下一题。";
 
     /** 追问时模型没给点评的兜底文案。 */
     private static final String DEFAULT_FEEDBACK_FOLLOW_UP = "好，我们再深入一点。";
+
+    /**
+     * 本题追问道上限时，塞进 prompt 的「别再提问、请收尾」指令。
+     *
+     * <p>为什么这段要写得这么硬：模型天然倾向于继续追问，只给一句「这是最后一轮」
+     * 它照样会返回 should_follow_up=true。必须在 prompt 里把输出格式也钉死，
+     * 并在代码层再压一道（{@code !closingRound} 才允许追问）。</p>
+     */
+    private static final String CLOSING_ROUND_NOTE = """
+
+            # 本题已到追问上限（请严格遵守）
+
+            本题已经追问 2 次，**这是最后一轮，系统不会再有下一轮**。所以这一次不要再提问：
+
+            - `should_follow_up` 必须是 `false`，`follow_up_text` 必须是空字符串 `""`。
+            - `feedback` 要**针对学生这次回答里的具体内容**说一句收尾话，说得像面试官松了一口气那样自然，
+              然后顺一句过渡到下一题。例如：
+              - 「BFC 的触发条件你说清楚了，这块就到这儿，我们看下一题。」
+              - 「读扩散和写扩散你都提到了，我记下了，换一道。」
+            - **禁止**写不看回答的套话，例如「这道题我们先聊到这儿」「你刚才说的我记下来了」
+              「报告里会有具体评价」。这类话学生一眼就看出来没在听。
+            """;
 
     /** 追问判断的温度：稍高一点让追问更灵活（评分才需要低温稳定）。 */
     private static final double FOLLOW_UP_TEMPERATURE = 0.8;
@@ -268,7 +319,12 @@ public class InterviewService {
                         "提交的题目与当前题目不一致，请刷新后重试");
             }
 
-            Decision decision = decide(session, answeredQuestion, safeAnswer, this::modelFollowUp);
+            // ⚠️ 这里**不能**写成 this::modelFollowUp。
+            // 方法引用绑定的是接口的单抽象方法（3 参数版本），于是 decide() 里传下来的
+            // closing 标记会走进接口的 default 方法、被静默丢掉 —— 结果就是"追问上限"
+            // 那一刻模型仍然被当成普通轮次调用，收尾指令根本没进 prompt，点评还是老样子。
+            // 这个坑实测踩过一次（E2E 抓 prompt 才发现），所以改成显式实现两个重载。
+            Decision decision = decide(session, answeredQuestion, safeAnswer, modelDecider());
             AnswerResult result = assembleAnswerResult(session, answeredQuestion, decision);
 
             // 每次状态变更后立刻落盘（内存 + 磁盘双写，重启不丢）
@@ -390,36 +446,28 @@ public class InterviewService {
             return new Decision(NEXT_FINISH, false, record.getFeedback(), null);
         }
 
-        // —— 步骤 3：明确表示放弃（命中「不知道/不会/没做过/忘了/跳过」）
-        if (hitAbandonKeyword(answerText)) {
-            log.info("规则命中：abandon，跳过模型");
+        // —— 步骤 3：整句就是在说「不知道 / 不会 / 没做过 / 跳过」→ 换题并记 abandoned
+        if (isAbandon(answerText)) {
+            log.info("规则命中：abandon，跳过模型（回答：{}）", abbreviate(answerText, 40));
             record.setAbandoned(true);
             record.setFeedback("看到这道题你没有展开，我们换一道继续。");
             return new Decision(NEXT_QUESTION, true, record.getFeedback(), null);
         }
 
-        // —— 步骤 4：回答过于简短 → 不追问，但也不算放弃
-        // 为什么不追问：素材太少，模型只能问出「能展开说说吗」这类空话，白花一次调用。
-        // 为什么不记 abandoned：学生只是答得短，不是放弃。记成 abandoned 会让报告变成 partial，
-        // 而且题目被静默换掉、一句点评都没有 —— 这是实测反馈里最伤体验的一点。
-        if (isTooShort(answerText)) {
-            log.info("规则命中：too_short，跳过模型（{} 字）",
-                    answerText == null ? 0 : answerText.trim().length());
-            record.setFeedback("这个回答比较简短，我们先看下一题。感兴趣的话可以在报告里对照参考答案。");
-            return new Decision(NEXT_QUESTION, false, record.getFeedback(), null);
+        // —— 步骤 4：本题追问次数已到上限
+        // 这里不再自己拼一句套话就换题。早先的实现是直接返回固定文案
+        // 「这道题我们先聊到这儿」，学生刚认真答完第三轮，却收到一句完全不看他回答的话，
+        // 体感就是「被系统敷衍了」。现在仍然把回答交给模型，只是要求它<b>别再提问</b>、
+        // 改成针对这次回答说一句收尾，再自然过渡到下一题。
+        boolean closingRound = session.getFollowUpCount() >= MAX_FOLLOW_UP_COUNT;
+        if (closingRound) {
+            log.info("规则命中：follow_up_limit，改为请模型收尾（不再追问）");
         }
 
-        // —— 步骤 5：这道题的追问次数已经到上限
-        if (session.getFollowUpCount() >= MAX_FOLLOW_UP_COUNT) {
-            log.info("规则命中：follow_up_limit，跳过模型");
-            record.setFeedback("这道题我们先聊到这儿。你刚才说的我记下来了，报告里会有具体评价，我们看下一题。");
-            return new Decision(NEXT_QUESTION, false, record.getFeedback(), null);
-        }
-
-        // —— 步骤 6：交给模型判断（任何异常都降级，绝不让异常冒泡出接口）
+        // —— 步骤 5：交给模型判断（任何异常都降级，绝不让异常冒泡出接口）
         FollowUpDecision modelDecision;
         try {
-            modelDecision = decider.decide(session, question, answerText);
+            modelDecision = decider.decide(session, question, answerText, closingRound);
         } catch (RuntimeException unexpected) {
             log.warn("追问判断调用模型失败，已降级为下一题：{}", unexpected.getMessage());
             modelDecision = FollowUpDecision.degraded();
@@ -428,7 +476,8 @@ public class InterviewService {
             modelDecision = FollowUpDecision.degraded();
         }
 
-        if (modelDecision.shouldFollowUp() && !modelDecision.followUpText().isBlank()) {
+        // closingRound 时即使模型坚持要追问，也按规则压回下一题（追问次数是硬上限）
+        if (!closingRound && modelDecision.shouldFollowUp() && !modelDecision.followUpText().isBlank()) {
             String feedback = orDefault(modelDecision.feedback(), DEFAULT_FEEDBACK_FOLLOW_UP);
             record.setFeedback(feedback);
             return new Decision(NEXT_FOLLOW_UP, false, feedback, modelDecision.followUpText().trim());
@@ -459,37 +508,92 @@ public class InterviewService {
     }
 
     /**
-     * 回答是否过于简短（字数不足）。
+     * 判断这次作答是不是「整句都在说放弃」。
      *
-     * <p>只影响「要不要追问」，<b>不再等于放弃作答</b>。</p>
+     * <p><b>不再限制回答字数。</b>学生答四个字（「线程安全」）也照样走正常流程 ——
+     * 交给模型判断追问与否，系统不替学生决定「你没说够所以换题」。</p>
+     *
+     * <p>判定分两道关，<b>必须同时通过</b>：</p>
+     * <ol>
+     *   <li><b>含放弃词</b>：回答里至少出现一个 {@link #ABANDON_KEYWORDS} 里的词；</li>
+     *   <li><b>剥完就空了</b>：把放弃词、语气词、标点全部剥掉后，剩下的内容不超过
+     *       {@link #ABANDON_RESIDUE_MAX} 个字。</li>
+     * </ol>
+     *
+     * <p>为什么要有第二道关 —— 这是线上实测踩出来的坑：</p>
+     * <table border="1">
+     *   <caption>同一个「不会」，两种结论</caption>
+     *   <tr><th>学生实际回答</th><th>该判放弃吗</th><th>为什么</th></tr>
+     *   <tr>
+     *     <td>不会</td><td>是</td><td>整句就是放弃</td>
+     *   </tr>
+     *   <tr>
+     *     <td>BFC 元素<b>不会</b>和浮动元素重叠，因此可以实现左侧浮动</td>
+     *     <td><b>否</b></td><td>剥掉「不会」还剩十几个字，是一句正经回答</td>
+     *   </tr>
+     * </table>
+     *
+     * <p>早先只做第一道关（裸 {@code contains}），上面第二种回答会被判成放弃：
+     * 题目被静默换掉、连点评都没有，报告还被记成 partial —— 这就是「莫名其妙触发下一题」的根因。</p>
      *
      * @param answerText 作答文本
-     * @return true 表示太短
+     * @return true 表示学生整句都在表达不会 / 跳过
      */
-    boolean isTooShort(String answerText) {
-        String trimmed = answerText == null ? "" : answerText.trim();
-        return trimmed.length() < MIN_ANSWER_LENGTH;
+    boolean isAbandon(String answerText) {
+        String compact = compactAnswer(answerText);
+        if (compact.isEmpty()) {
+            return false;
+        }
+        if (!containsAbandonKeyword(compact)) {
+            return false;
+        }
+        return residueAfterAbandon(compact).length() <= ABANDON_RESIDUE_MAX;
     }
 
     /**
-     * 回答里是否出现明确的放弃信号（「不知道/不会/没做过/忘了/跳过」）。
-     *
-     * <p>只有这个条件才把作答标记为 abandoned —— 报告的 partial 状态依赖它。</p>
+     * 去掉空白、标点和符号，只留下文字 —— 让「不知道。」和「不知道」等价。
      *
      * @param answerText 作答文本
-     * @return true 表示学生明确表示不会
+     * @return 压缩后的文本（null 视为空串）
      */
-    boolean hitAbandonKeyword(String answerText) {
-        String trimmed = answerText == null ? "" : answerText.trim();
-        if (trimmed.isEmpty()) {
-            return false;
+    String compactAnswer(String answerText) {
+        if (answerText == null) {
+            return "";
         }
+        // 文字类保留（字母/数字/汉字），其余（空格、标点在 Unicode 里属于 P/S 类）全删
+        return answerText.replaceAll("[\\p{P}\\p{S}\\s\\u3000]+", "");
+    }
+
+    /**
+     * 回答里是否出现放弃词。
+     *
+     * @param compact 已压缩的作答文本
+     * @return true 表示含有放弃词
+     */
+    boolean containsAbandonKeyword(String compact) {
         for (String keyword : ABANDON_KEYWORDS) {
-            if (trimmed.contains(keyword)) {
+            if (compact.contains(keyword)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * 剥掉放弃词和语气词后剩下的内容 —— 剩下的越少，越说明整句就是在说放弃。
+     *
+     * @param compact 已压缩的作答文本
+     * @return 剩余文本
+     */
+    String residueAfterAbandon(String compact) {
+        String residue = compact;
+        for (String keyword : ABANDON_KEYWORDS) {
+            residue = residue.replace(keyword, "");
+        }
+        for (String filler : ABANDON_FILLERS) {
+            residue = residue.replace(filler, "");
+        }
+        return residue;
     }
 
     // ==========================================================
@@ -633,6 +737,31 @@ public class InterviewService {
     }
 
     /**
+     * 生产环境用的决策器（把 {@code modelFollowUp} 的两个重载都接上）。
+     *
+     * <p>为什么不用 {@code this::modelFollowUp}：方法引用会绑定到接口的<b>单抽象方法</b>
+     * （3 参数版本），{@code decide()} 传下来的 closing 标记因此走进 default 实现被丢掉，
+     * 「追问上限」那一轮模型拿到的还是普通 prompt，收尾指令没进得去。改成匿名类把
+     * 4 参数版本也实现掉，closing 才真正传得到 prompt 里。</p>
+     *
+     * @return 决策器（无状态，可反复使用）
+     */
+    FollowUpDecider modelDecider() {
+        return new FollowUpDecider() {
+            @Override
+            public FollowUpDecision decide(Session session, Question question, String answerText) {
+                return modelFollowUp(session, question, answerText, false);
+            }
+
+            @Override
+            public FollowUpDecision decide(Session session, Question question, String answerText,
+                                           boolean closing) {
+                return modelFollowUp(session, question, answerText, closing);
+            }
+        };
+    }
+
+    /**
      * 调模型判断是否需要追问（decider 的生产实现）。
      *
      * @param session    会话（用来取岗位、追问次数）
@@ -641,12 +770,29 @@ public class InterviewService {
      * @return 模型判断结果；任何失败都返回"不追问"的降级结果
      */
     FollowUpDecision modelFollowUp(Session session, Question question, String answerText) {
+        return modelFollowUp(session, question, answerText, false);
+    }
+
+    /**
+     * 调模型判断是否需要追问（带「本题已到追问上限」标记）。
+     *
+     * <p>closing=true 时把 prompt 里的 {@code {{closing_note}}} 换成一整段"别再提问、请收尾"的指令，
+     * 让模型针对这次回答给一句具体点评，而不是由系统套一句固定文案。</p>
+     *
+     * @param session    会话
+     * @param question   当前题
+     * @param answerText 作答文本
+     * @param closing    本题是否已到追问上限
+     * @return 模型判断结果；任何失败都返回"不追问"的降级结果
+     */
+    FollowUpDecision modelFollowUp(Session session, Question question, String answerText, boolean closing) {
         String userPrompt = followUpPromptTemplate
                 .replace("{{position}}", positionName(session.getPositionId()))
                 .replace("{{question}}", question.question())
                 .replace("{{follow_up_count}}", String.valueOf(session.getFollowUpCount()))
                 .replace("{{previous_follow_ups}}", previousFollowUps(session, question.id()))
-                .replace("{{answer}}", answerText);
+                .replace("{{answer}}", answerText)
+                .replace("{{closing_note}}", closing ? CLOSING_ROUND_NOTE : "");
 
         String raw;
         try {
@@ -1088,5 +1234,25 @@ public class InterviewService {
          * @return 追问决策
          */
         FollowUpDecision decide(Session session, Question question, String answerText);
+
+        /**
+         * 带「本题是否已到追问上限」标记的版本。
+         *
+         * <p>为什么加这个标记：到上限时不能直接甩一句套话换题，否则学生认真答完第三轮
+         * 却收到一句完全没看他回答的话，体感极差。带上标记后，模型可以改成「只点评、不再提问」，
+         * 过渡就自然了。</p>
+         *
+         * <p>默认实现<b>故意忽略</b>这个标记：这样测试里的 lambda 桩不用改签名，
+         * 也保证任何自定义实现不会因为漏实现新方法而编译不过。</p>
+         *
+         * @param session    会话
+         * @param question   当前题
+         * @param answerText 作答文本
+         * @param closing    本题是否已到追问上限（true 表示这次不要再提问）
+         * @return 追问决策
+         */
+        default FollowUpDecision decide(Session session, Question question, String answerText, boolean closing) {
+            return decide(session, question, answerText);
+        }
     }
 }

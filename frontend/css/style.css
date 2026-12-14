@@ -25,6 +25,9 @@
   /* 背景分层：顶部柔光晕（分两级，营造层次） */
   --glow-a: rgba(37, 99, 235, .11);
   --glow-b: rgba(16, 185, 129, .09);
+  --glow-c: rgba(56, 189, 248, .10);
+  --bg-soft: #EDF2FD;
+  --dot: rgba(37, 99, 235, .10);
   --surface-2: #EEF3FC;
   /* 大卡阴影（跟着主题色走） */
   --card-glow: rgba(37, 99, 235, .24);
@@ -47,6 +50,9 @@ html[data-theme="dark"] {
   --cat-cheek: #D97E96;
   --glow-a: rgba(110, 168, 254, .16);
   --glow-b: rgba(232, 143, 168, .10);
+  --glow-c: rgba(91, 141, 239, .14);
+  --bg-soft: #18223A;
+  --dot: rgba(110, 168, 254, .12);
   --surface-2: #1A2438;
   --card-glow: rgba(110, 168, 254, .30);
   --card-glow-2: rgba(110, 168, 254, .20);
@@ -81,6 +87,9 @@ html[data-theme="mauve"] {
   --cat-cheek: #E5A6AE;
   --glow-a: rgba(122, 59, 94, .12);
   --glow-b: rgba(223, 182, 178, .16);
+  --glow-c: rgba(216, 175, 184, .18);
+  --bg-soft: #F4EAEC;
+  --dot: rgba(122, 59, 94, .09);
   --surface-2: #F3E8EC;
   --card-glow: rgba(122, 59, 94, .26);
   --card-glow-2: rgba(122, 59, 94, .18);
@@ -102,6 +111,9 @@ html[data-theme="warm"] {
   --cat-cheek: #F19A8C;
   --glow-a: rgba(234, 108, 60, .13);
   --glow-b: rgba(245, 169, 117, .10);
+  --glow-c: rgba(247, 198, 163, .18);
+  --bg-soft: #FFEFE3;
+  --dot: rgba(234, 108, 60, .10);
   --surface-2: #FDF0E7;
   --card-glow: rgba(234, 108, 60, .28);
   --card-glow-2: rgba(234, 108, 60, .18);
@@ -289,6 +301,64 @@ body {
   padding: 40px 0 60px;
 }
 
+.loading-tip {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 40px 0;
+}
+
+/* ---------------- 历史报告列表 ---------------- */
+.history-list { display: flex; flex-direction: column; gap: 10px; }
+.history-item {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 16px 20px; border-radius: var(--radius);
+  background: var(--card); text-decoration: none; color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.history-item:hover { transform: translateY(-2px); box-shadow: 0 8px 20px var(--card-glow); }
+.hi-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+.hi-meta { font-size: 13px; color: var(--text-muted); }
+.hi-right { display: flex; align-items: baseline; gap: 4px; flex-shrink: 0; margin-left: 12px; }
+.hi-score { font-size: 24px; font-weight: 700; color: var(--primary); }
+.hi-unit { font-size: 12px; color: var(--text-muted); }
+
+/* ---------------- 简历匹配 ---------------- */
+.resume-input {
+  width: 100%; padding: 16px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--card); color: var(--text);
+  font: inherit; line-height: 1.7; resize: vertical;
+}
+.resume-input:focus { outline: none; border-color: var(--primary); }
+.resume-input.is-dragover { border-color: var(--primary); box-shadow: 0 0 0 3px var(--card-glow-2); }
+
+/* 简历导入：图片 OCR / 文件解析 */
+.resume-import { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.resume-import .btn { padding: 8px 14px; font-size: 13px; }
+.import-label { font-size: 13px; color: var(--text-muted); }
+.import-hint { font-size: 12px; color: var(--text-muted); }
+.import-hint.is-working { color: var(--primary); }
+.import-hint.is-ok { color: var(--success); }
+.import-hint.is-error { color: var(--danger); }
+.match-actions { display: flex; align-items: center; gap: 14px; margin: 14px 0; flex-wrap: wrap; }
+.match-hint { font-size: 13px; color: var(--text-muted); }
+.match-result { margin-top: 8px; }
+.match-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 26px; box-shadow: var(--shadow);
+}
+.match-label { font-size: 13px; color: var(--text-muted); margin: 0 0 6px; }
+.match-position { font-size: 26px; color: var(--primary); margin: 0 0 12px; }
+.match-reason { font-size: 14px; line-height: 1.8; color: var(--text); margin: 0 0 18px; }
+.match-conf { font-size: 14px; font-weight: 600; margin-bottom: 18px; }
+.match-bar { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+.match-bar-fill { height: 100%; background: var(--primary); border-radius: 4px; transition: width .5s ease; }
+.match-alt { margin: 18px 0; padding-top: 16px; border-top: 1px solid var(--border); }
+.match-alt p { font-size: 13px; color: var(--text-muted); margin: 0 0 8px; }
+.match-alt ul { margin: 0; padding-left: 20px; }
+.match-alt li { font-size: 14px; line-height: 1.9; color: var(--text); }
+
 /* ---------------- 按钮 ---------------- */
 
 .btn {
@@ -305,6 +375,11 @@ body {
   background: transparent;
   color: var(--text);
   transition: background-color .15s ease, border-color .15s ease, opacity .15s ease;
+}
+
+/* hidden 属性要盖过 .btn 的 inline-flex，否则 JS 藏按钮藏不住 */
+.btn[hidden] {
+  display: none;
 }
 
 .btn:disabled {
@@ -512,6 +587,14 @@ body {
   40% { opacity: 1; }
 }
 
+/* 思考中的文字（含已等待秒数）：点旁边的一行小字，让等待有进度感 */
+.thinking-label {
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+  vertical-align: middle;
+}
+
 /* 错误提示条：贴在气泡里，不丢已输入文字 */
 .error-tip {
   margin-top: 10px;
@@ -587,6 +670,105 @@ body {
 /* ============================================================
    报告页
    ============================================================ */
+
+/* ---------- 生成报告的等待界面 ----------
+   为什么必须盖住整页：report.html 里那些分数、题数、维度评语是骨架示例值
+   （3.5 分 / 作答 7 / 8 题）。生成报告要十几秒，如果这期间把示例数据露给学生，
+   学生会以为那就是自己的成绩 —— 实测已经造成过误解。 */
+.waiting-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg);
+  /* 加一层很淡的径向光晕，和全站风格一致，不显得是个空白页 */
+  background-image: radial-gradient(circle at 50% 40%, var(--glow-a), transparent 60%);
+  transition: opacity .25s ease;
+}
+
+.waiting-mask.is-fading {
+  opacity: 0;
+}
+
+.waiting-mask.is-hidden {
+  display: none;
+}
+
+/* 等待期间把骨架内容藏起来，但不能用 display:none —— 那会让页面高度塌掉，
+   数据回来时整页往下跳一截。visibility 保留占位。 */
+.is-report-loading .report-page {
+  visibility: hidden;
+}
+
+.waiting-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 36px 28px;
+  text-align: center;
+}
+
+.waiting-spinner {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 20px;
+  border: 3px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: waiting-spin .8s linear infinite;
+}
+
+@keyframes waiting-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 尊重系统「减少动态效果」的设置：这类用户不要把转圈动画当噪音 */
+@media (prefers-reduced-motion: reduce) {
+  .waiting-spinner { animation-duration: 3s; }
+}
+
+.waiting-title {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.waiting-text {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-muted);
+}
+
+.waiting-timer {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 卡住/失败时显示的操作区（默认不占位） */
+.waiting-actions {
+  margin-top: 18px;
+  display: none;
+  gap: 10px;
+  justify-content: center;
+}
+
+.waiting-mask.is-stuck .waiting-actions {
+  display: flex;
+}
+
+.waiting-mask.is-stuck .waiting-timer {
+  color: var(--warn);
+}
 
 .report-page {
   padding-bottom: 48px;
@@ -833,15 +1015,49 @@ body {
    第二版首页：分层背景 + 便当盒布局 + 全站弹窗组件
    ============================================================ */
 
-/* ---------------- 背景分层：两级柔光晕，固定在视口 ---------------- */
+/* ---------------- 背景分层：渐变底色 + 三点柔光 + 点阵纹理，固定在视口 ----------------
+   所有颜色都来自主题变量（--bg / --bg-soft / --glow-* / --dot），
+   换颜色套装时整套背景自动跟着变，不需要写任何按主题覆盖的补丁。 */
 body {
   background-color: var(--bg);
   background-image:
-    radial-gradient(920px 520px at 10% -10%, var(--glow-a), transparent 62%),
-    radial-gradient(760px 500px at 102% -4%, var(--glow-b), transparent 58%);
-  background-repeat: no-repeat;
+    radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px),
+    radial-gradient(900px 560px at 8% -8%, var(--glow-a), transparent 62%),
+    radial-gradient(800px 540px at 102% -4%, var(--glow-b), transparent 60%),
+    radial-gradient(780px 560px at 50% 114%, var(--glow-c), transparent 62%),
+    linear-gradient(165deg, var(--bg) 0%, var(--bg-soft) 55%, var(--bg) 100%);
+  background-size: 26px 26px, auto, auto, auto, auto;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
   background-attachment: fixed;
   overflow-x: hidden;
+}
+
+/* ---------------- 各视图背景装饰（线稿图案随主题色变化） ---------------- */
+#modeView, #positionsView, #historyView, #matchView {
+  position: relative;
+  isolation: isolate; /* 形成独立层叠上下文，装饰层放 z-index:-1 不会盖住内容 */
+}
+
+/* 各视图全屏背景插画层：固定在视口上，从左上角（0,0）铺满整个页面，
+   不属于任何居中容器，所以左右两边不会露空，也不会从中间突兀地开始 */
+.view-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.view-bg[hidden] { display: none; }
+
+/* 头部与内容层要压在背景装饰层之上 */
+.app-header { position: relative; z-index: 2; }
+.container { position: relative; z-index: 1; }
+
+@media (max-width: 720px) {
+  .view-bg { display: none; }
 }
 
 /* 吉祥物严格限制在自身容器内，杜绝光晕/动画把它顶出页面外 */
@@ -1332,4 +1548,8 @@ body.no-scroll { overflow: hidden; }
   body { background: #FFFFFF; }
   .app-header, .report-actions, .btn { display: none !important; }
   .panel, .report-summary { box-shadow: none; border-color: #D1D5DB; }
+  /* 打印时绝不能把等待遮罩印上去 */
+  .waiting-mask { display: none !important; }
+  /* 万一用户在加载中就点了导出，别印出空白页 */
+  .is-report-loading .report-page { visibility: visible; }
 }
