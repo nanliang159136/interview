@@ -127,6 +127,22 @@
     var homeBtn = document.getElementById("homeBtn");
     var againBtn = document.getElementById("againBtn");
     var exportBtn = document.getElementById("exportBtn");
+    var backToHistoryBtn = document.getElementById("backToHistoryBtn");
+
+    /* 从历史列表点进来的报告（地址带 from=history）：
+       不再显示「返回首页 / 再面一次」，只留「返回历史报告」+「导出报告」。
+       这样不会把看历史的人误送回刚面完的流程里。 */
+    var fromHistory = params.get("from") === "history";
+    if (fromHistory) {
+      if (homeBtn) homeBtn.hidden = true;
+      if (againBtn) againBtn.hidden = true;
+      if (backToHistoryBtn) {
+        backToHistoryBtn.hidden = false;
+        backToHistoryBtn.addEventListener("click", function () {
+          location.href = "index.html?mode=history";
+        });
+      }
+    }
 
     /* 返回首页：回主菜单 */
     if (homeBtn) {
