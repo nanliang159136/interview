@@ -40,6 +40,25 @@ public class PositionMatchService {
     /** 降级判断的置信度：比模型低，如实反映"这只是关键词猜的"。 */
     private static final double FALLBACK_CONFIDENCE = 0.5;
 
+    /** 判定"不合适"时返回的岗位名 —— 前端会把它显示在"推荐岗位"那一行。 */
+    private static final String NOT_MATCHED_NAME = "暂不合适";
+
+    /**
+     * 判定"不合适"时置信度的上限。
+     *
+     * <p>为什么必须压到这么低：学生（和评委）看的是那个百分比。如果一份幼师简历
+     * 被推荐成"Web 前端开发 80%"，这个功能的可信度当场就没了。</p>
+     */
+    private static final double NOT_MATCHED_MAX_CONFIDENCE = 0.2;
+
+    /**
+     * 简历里<b>一个</b>技术特征词都没有时，置信度再高也不可信，压到这个值。
+     *
+     * <p>这是防"模型硬选一个"的第二道闸：即使模型返回 matched=true、confidence=0.8，
+     * 只要简历里既没有前端词也没有后端词，就说明它其实没有依据。</p>
+     */
+    private static final double NO_SIGNAL_MAX_CONFIDENCE = 0.35;
+
     /** 前端/后端各自的特征词，命中越多越倾向该岗位。 */
     private static final List<String> FRONTEND_SIGNALS = List.of(
             "前端", "vue", "react", "html", "css", "javascript", "js", "页面", "组件", "样式", "浏览器", "小程序");
@@ -52,10 +71,17 @@ public class PositionMatchService {
             规则：
             1. 只能从给定的岗位列表里选，绝对不要编造岗位 id。
             2. 判断依据是简历里出现的**具体技术栈和项目经历**，不要靠猜测，也不要因为出现"计算机"就随便选。
-            3. 如果简历两边都有，选证据更多的那一边；实在判断不出，选出现次数多的。
-            4. 理由必须提到简历里的具体内容，不要写"符合岗位要求"这种空话。
-            5. `alternatives` 里写的是"**如果他想试这个方向，可以从简历里的哪一点切入**"，
+            3. 如果简历两边都有，选证据更多的那一边。
+            4. **如果两个方向的证据都基本没有**（例如简历是教师、销售、仓库管理等非技术背景，
+               或者只写了"愿意学习""做事认真"这类空话），**必须返回 `"matched": false`**，
+               `recommended` 留空字符串，`confidence` 不超过 0.2，`alternatives` 返回空数组。
+               这种情况不要硬选一个岗位 —— 把幼师简历推荐成"Web 前端开发 80%"，只会让人不再相信这个功能。
+            5. 理由必须提到简历里的具体内容。**不合适时**，要如实说明这份简历是什么背景
+               （例如"简历是幼儿园教师和仓库管理经历"），并给一句可行动的话（例如先补基础、
+               或者换一份带技术项目描述的简历）。
+            6. `alternatives` 里写的是"**如果他想试这个方向，可以从简历里的哪一点切入**"，
                是正面的、可行动的建议；**不要写"简历里没有提到 XX 技术"这种否定式理由**。
+               不合适时这个字段留空。
             """;
 
     private final LlmService llmService;
@@ -100,7 +126,7 @@ public class PositionMatchService {
             log.warn("简历匹配调用模型失败，降级为关键词判断：{}", llmFailure.getMessage());
         }
 
-        MatchResult fromModel = parseModelResult(raw);
+        MatchResult fromModel = parseModelResult(raw, text);
         if (fromModel != null) {
             return fromModel;
         }
@@ -128,13 +154,18 @@ public class PositionMatchService {
         sb.append("""
                 请只输出一个 JSON 对象，不要输出任何解释性文字：
                 {
-                  "recommended": "推荐的岗位 id",
+                  "matched": true,
+                  "recommended": "推荐的岗位 id（matched 为 false 时留空字符串）",
                   "reason": "一句话理由，必须提到简历里的具体内容，不超过 60 字",
                   "confidence": 0.8,
                   "alternatives": [
                     {"position_id": "另一个岗位 id", "reason": "他想试这个方向的话，可以从简历里的哪一点切入（正面表述，一句话）"}
                   ]
                 }
+
+                注意：`matched` 表示"这份简历到底适合不适合这两个技术岗位"。
+                判断不出、或明显是其它行业背景时，必须老老实实给 false ——
+                宁可说"暂不合适"，也不要为了填空而硬选一个岗位。
                 """);
         return sb.toString();
     }
@@ -145,10 +176,14 @@ public class PositionMatchService {
      * <p>解析策略和追问判断保持一致：剥代码围栏 → 截取第一个 { 到最后一个 } →
      * Jackson 解析 → 校验 recommended 是真实岗位 id。</p>
      *
-     * @param raw 模型原始输出
+     * <p><b>matched=false 是合法结果</b>，不是解析失败：简历跟两个技术岗位都没关系时，
+     * 这里要如实地返回"暂不合适"，并把置信度压到 0.2 以内。</p>
+     *
+     * @param raw        模型原始输出
+     * @param resumeText 简历原文（用来做"一个技术词都没有"的兜底降置信度）
      * @return 解析结果；不可用时为 null
      */
-    private MatchResult parseModelResult(String raw) {
+    private MatchResult parseModelResult(String raw, String resumeText) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
@@ -161,7 +196,23 @@ public class PositionMatchService {
         cleaned = cleaned.substring(start, end + 1);
         try {
             JsonNode root = objectMapper.readTree(cleaned);
+            boolean matched = root.path("matched").asBoolean(true);
             String recommendedId = root.path("recommended").asText("").trim();
+            String reason = root.path("reason").asText("").trim();
+
+            // 模型说"不合适"，或者没给岗位 id —— 都按"暂不合适"返回，不硬选
+            if (!matched || recommendedId.isEmpty()) {
+                double confidence = root.path("confidence").asDouble(NOT_MATCHED_MAX_CONFIDENCE);
+                confidence = Math.max(0.0, Math.min(NOT_MATCHED_MAX_CONFIDENCE, confidence));
+                return new MatchResult(
+                        "",
+                        NOT_MATCHED_NAME,
+                        reason.isEmpty() ? notMatchedReason(resumeText) : reason,
+                        confidence,
+                        List.of(),
+                        false);
+            }
+
             Optional<PositionService.Position> recommended = positionService.findById(recommendedId);
             if (recommended.isEmpty()) {
                 // 模型编了个不存在的岗位 —— 宁可降级，也不能把假 id 给前端
@@ -171,7 +222,12 @@ public class PositionMatchService {
 
             double confidence = root.path("confidence").asDouble(DEFAULT_CONFIDENCE);
             confidence = Math.max(0.0, Math.min(1.0, confidence));
-            String reason = root.path("reason").asText("").trim();
+
+            // 第二道闸：简历里一个技术词都没有，就不该给出高置信度，哪怕模型很自信
+            if (!hasAnyTechSignal(resumeText) && confidence > NO_SIGNAL_MAX_CONFIDENCE) {
+                log.info("简历里没有任何技术特征词，置信度从 {} 压到 {}", confidence, NO_SIGNAL_MAX_CONFIDENCE);
+                confidence = NO_SIGNAL_MAX_CONFIDENCE;
+            }
 
             List<Alternative> alternatives = new ArrayList<>();
             JsonNode altNode = root.path("alternatives");
@@ -191,11 +247,37 @@ public class PositionMatchService {
                     recommended.get().name(),
                     reason.isEmpty() ? "根据简历里提到的技术栈判断，这个岗位更匹配。" : reason,
                     confidence,
-                    alternatives);
+                    alternatives,
+                    true);
         } catch (Exception parseFailure) {
             log.warn("简历匹配结果解析失败：{}", parseFailure.getMessage());
             return null;
         }
+    }
+
+    /**
+     * 简历里是否出现任意一个前端 / 后端特征词。
+     *
+     * @param text 简历原文
+     * @return true 表示至少命中一个技术特征词
+     */
+    private boolean hasAnyTechSignal(String text) {
+        String lower = text == null ? "" : text.toLowerCase();
+        return countHits(lower, FRONTEND_SIGNALS) + countHits(lower, BACKEND_SIGNALS) > 0;
+    }
+
+    /**
+     * 模型没给理由时，"暂不合适"的兜底文案。
+     *
+     * @param resumeText 简历原文（只在需要提示"没识别到技术词"时用）
+     * @return 一句可读的说明
+     */
+    private String notMatchedReason(String resumeText) {
+        if (hasAnyTechSignal(resumeText)) {
+            return "这份简历和这两个岗位的技术要求差距较大，暂时给不出匹配建议。";
+        }
+        return "简历里没有看到与后端或前端相关的技术栈和项目经历，"
+                + "可以先补充一段技术项目描述，或换一份技术简历试试。";
     }
 
     /**
@@ -208,6 +290,14 @@ public class PositionMatchService {
         String lower = text.toLowerCase();
         int frontendHits = countHits(lower, FRONTEND_SIGNALS);
         int backendHits = countHits(lower, BACKEND_SIGNALS);
+
+        // 两边一个词都没命中：以前是"谁多选谁"，0 : 0 就默认塞给后端或前端，
+        // 于是幼师、销售的简历也会被"推荐"成技术岗位。现在直接说暂不合适。
+        if (frontendHits == 0 && backendHits == 0) {
+            return new MatchResult(
+                    "", NOT_MATCHED_NAME, notMatchedReason(text),
+                    NOT_MATCHED_MAX_CONFIDENCE, List.of(), false);
+        }
 
         boolean pickFrontend = frontendHits > backendHits;
         String recommendedId = pickFrontend ? "web-frontend" : "java-backend";
@@ -255,18 +345,37 @@ public class PositionMatchService {
     /**
      * 匹配结果。
      *
-     * @param recommended   推荐岗位 id（一定是题库里真实存在的）
-     * @param positionName  推荐岗位中文名
-     * @param reason        推荐理由（至少一句话，不会为空）
-     * @param confidence    置信度 0~1
-     * @param alternatives  备选岗位（可能为空数组）
+     * @param recommended  推荐岗位 id（题库里真实存在；{@code matched=false} 时为空串）
+     * @param positionName 推荐岗位中文名（{@code matched=false} 时是「暂不合适」）
+     * @param reason       推荐理由（至少一句话，不会为空）
+     * @param confidence   置信度 0~1（{@code matched=false} 时不超过 0.2）
+     * @param alternatives 备选岗位（可能为空数组；{@code matched=false} 时一定是空数组）
+     * @param matched      这份简历是否真的适合这两个技术岗位之一
      */
     public record MatchResult(
             @JsonProperty("recommended") String recommended,
             @JsonProperty("position_name") String positionName,
             @JsonProperty("reason") String reason,
             @JsonProperty("confidence") double confidence,
-            @JsonProperty("alternatives") List<Alternative> alternatives) {
+            @JsonProperty("alternatives") List<Alternative> alternatives,
+            @JsonProperty("matched") boolean matched) {
+
+        /**
+         * 兼容构造器：默认当作"匹配成功"。
+         *
+         * <p>为什么保留：老的调用点和测试都只传 5 个参数，加一个组件会让它们全编译失败；
+         * 而"匹配成功"本来就是绝大多数情况，用这个重载读起来也更清楚。</p>
+         *
+         * @param recommended  推荐岗位 id
+         * @param positionName 推荐岗位名
+         * @param reason       理由
+         * @param confidence   置信度
+         * @param alternatives 备选岗位
+         */
+        public MatchResult(String recommended, String positionName, String reason,
+                           double confidence, List<Alternative> alternatives) {
+            this(recommended, positionName, reason, confidence, alternatives, true);
+        }
     }
 
     /**

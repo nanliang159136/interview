@@ -83,12 +83,95 @@ class PositionMatchServiceTest {
     }
 
     @Test
-    @DisplayName("模型不可用 + 无明显关键词 → 兜底 java-backend，且不抛异常")
+    @DisplayName("模型不可用 + 一个技术词都没有 → 暂不合适，而不是硬塞一个岗位")
     void fallbackWithoutSignals() {
         PositionMatchService.MatchResult result = service.match("我是计算机专业的学生，平时喜欢写代码，也很愿意学习新东西。");
 
-        assertEquals("java-backend", result.recommended());
+        assertFalse(result.matched(), "没有任何技术证据时不该硬推荐岗位");
+        assertEquals("", result.recommended(), "matched=false 时不能给出岗位 id");
+        assertEquals("暂不合适", result.positionName());
+        assertTrue(result.confidence() <= 0.2, "暂不合适时置信度必须压到 0.2 以内");
+        assertTrue(result.alternatives().isEmpty(), "暂不合适时不该给备选岗位");
         assertFalse(result.reason().isBlank());
+    }
+
+    @Test
+    @DisplayName("回归：幼师 / 仓库管理这类非技术简历 → 暂不合适（不能推荐成 Web 前端 80%）")
+    void doesNotForcePositionOnNonTechnicalResume() {
+        String teacherResume = "魏英枝，38 岁，有 7 年幼师工作经验，做过主班老师和仓库管理。"
+                + "个人优势：耐心好、会沟通、说话清晰、服务意识强、做事认真仔细、愿意主动学习。"
+                + "工作经历：负责幼儿园班级管理和日常教学，善于处理家长咨询与幼儿情绪问题。";
+
+        PositionMatchService.MatchResult result = service.match(teacherResume);
+
+        assertFalse(result.matched(), "非技术背景不该被判成匹配");
+        assertEquals("暂不合适", result.positionName());
+        assertTrue(result.confidence() <= 0.2,
+                "实测踩过的坑：这类简历曾被推荐成 Web 前端开发 80%，现在必须压到 0.2 以内，实际 "
+                        + result.confidence());
+        assertTrue(result.reason().contains("技术") || result.reason().contains("项目"),
+                "理由要说清楚为什么给不出建议，而不是只说'没有 Java 关键词'：" + result.reason());
+    }
+
+    @Test
+    @DisplayName("模型返回 matched=false 时，即使它给了 0.9 的置信度也要压到 0.2 以内")
+    void clampsConfidenceWhenModelSaysNotMatched() {
+        LlmService stub = new LlmService("stub-key", "http://127.0.0.1:1", "stub-model") {
+            @Override
+            public String chat(String system, String user, double temperature) {
+                return "{\"matched\":false,\"recommended\":\"\","
+                        + "\"reason\":\"简历是幼儿园教师和仓库管理经历，与这两个技术岗位不相关\","
+                        + "\"confidence\":0.9,\"alternatives\":[]}";
+            }
+        };
+        PositionMatchService stubService =
+                new PositionMatchService(stub, positionService, new ObjectMapper());
+
+        PositionMatchService.MatchResult result = stubService.match("有 7 年幼师工作经验，做过主班老师。");
+
+        assertFalse(result.matched());
+        assertEquals("暂不合适", result.positionName());
+        assertTrue(result.confidence() <= 0.2, "模型给的 0.9 必须被压到 0.2 以内，实际 " + result.confidence());
+        assertTrue(result.alternatives().isEmpty());
+    }
+
+    @Test
+    @DisplayName("兼容：模型没给 matched 字段的旧格式，仍然按推荐成功处理")
+    void toleratesModelOutputWithoutMatchedField() {
+        LlmService stub = new LlmService("stub-key", "http://127.0.0.1:1", "stub-model") {
+            @Override
+            public String chat(String system, String user, double temperature) {
+                return "{\"recommended\":\"java-backend\",\"reason\":\"写了 Spring Boot 和 MySQL\","
+                        + "\"confidence\":0.8,\"alternatives\":[]}";
+            }
+        };
+        PositionMatchService stubService =
+                new PositionMatchService(stub, positionService, new ObjectMapper());
+
+        PositionMatchService.MatchResult result = stubService.match(BACKEND_RESUME);
+
+        assertTrue(result.matched(), "没有 matched 字段时应默认为 true");
+        assertEquals("java-backend", result.recommended());
+    }
+
+    @Test
+    @DisplayName("模型很自信但简历里一个技术词都没有 → 置信度被压到 0.35")
+    void clampsConfidenceWhenNoTechSignal() {
+        LlmService stub = new LlmService("stub-key", "http://127.0.0.1:1", "stub-model") {
+            @Override
+            public String chat(String system, String user, double temperature) {
+                return "{\"matched\":true,\"recommended\":\"java-backend\","
+                        + "\"reason\":\"愿意学习，做事认真\",\"confidence\":0.9,\"alternatives\":[]}";
+            }
+        };
+        PositionMatchService stubService =
+                new PositionMatchService(stub, positionService, new ObjectMapper());
+
+        PositionMatchService.MatchResult result = stubService.match("做事认真，愿意主动学习，希望能长期稳定工作。");
+
+        assertTrue(result.matched());
+        assertTrue(result.confidence() <= 0.35,
+                "简历里没有技术词时不该给出高置信度，实际 " + result.confidence());
     }
 
     @Test
