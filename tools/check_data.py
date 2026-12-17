@@ -38,6 +38,14 @@ EXTRA_PER_POSITION = {"web-frontend": {"技术知识": 3, "场景题": 2}}
 EXPECT = {(pos, cat): n + EXTRA_PER_POSITION.get(pos, {}).get(cat, 0)
           for pos in FOCUS for cat, n in TARGET_PER_POSITION.items()}
 
+# 新岗位方向配额（tags 逐字对齐，任务卡 2.4 / 3.4 要求）：每个方向的题目数必须精确匹配
+DIRECTION_QUOTA = {
+    "qa-test": {"测试基础": 6, "用例设计": 6, "接口测试": 6, "自动化与单元测试": 6,
+                "数据库与SQL": 6, "性能测试": 5, "缺陷与流程": 5},
+    "data-dev": {"SQL 与优化": 6, "数据建模": 6, "Python 数据处理": 6, "数仓与ETL": 6,
+                 "数据质量": 6, "业务与指标": 5, "大数据基础": 5},
+}
+
 # 全部交付后的总题数目标：java 40 + web 45 + qa-test 40 + data-dev 40 = 165；达到之前只提示，不报错，避免扩充期间每次都红
 TARGET_TOTAL = sum(EXPECT.values())
 
@@ -76,6 +84,7 @@ def main():
     seen_ids = set()
     counts = {}
     focus_hit = {pos: 0 for pos in FOCUS}
+    dir_count = {role: {} for role in DIRECTION_QUOTA}
 
     for i, q in enumerate(qs):
         tag = q.get("id", "#%d" % i)
@@ -147,6 +156,12 @@ def main():
 
         key = (role, q.get("category"))
         counts[key] = counts.get(key, 0) + 1
+        # 新岗位按方向精确配额统计：取 tags 中命中该岗位方向的第一个作为主方向
+        if role in DIRECTION_QUOTA and isinstance(tags, list):
+            hit = [w for w in tags if w in DIRECTION_QUOTA[role]]
+            if hit:
+                d = hit[0]
+                dir_count[role][d] = dir_count[role].get(d, 0) + 1
 
     # 数量分布
     if len(qs) < 80:
@@ -167,6 +182,13 @@ def main():
             break
         else:
             err("分布不足 %s-%s: %d < %d" % (pos, cat, have, n))
+
+    # 新岗位方向配额精确校验（任务卡 2.4 / 3.4：tags 逐字对齐方向）
+    for role, quota in DIRECTION_QUOTA.items():
+        for d, want in quota.items():
+            got = dir_count[role].get(d, 0)
+            if got != want:
+                err("%s 方向 [%s] 题数 %d != 配额 %d" % (role, d, got, want))
 
     # 同类中途递增检查
     for prefix in ("JB", "FE", "TD", "DA"):
