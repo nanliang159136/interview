@@ -163,11 +163,14 @@
     var alts = (d.alternatives || []).map(function (a) {
       return '<li><strong>' + esc(a.position_name) + '</strong>' + esc(a.reason) + '</li>';
     }).join("");
+    /* 后端在简历与技术岗都不匹配时会返回 matched=false / recommended 空串（"暂不合适"）。
+       这种情况不能再给"用这个岗位面试"按钮，否则点了会创建出没有对应题库的会话。 */
+    var notMatched = (d.matched === false) || !d.recommended;
 
     matchResult.hidden = false;
     matchResult.innerHTML =
       '<div class="match-card">' +
-        '<p class="match-label">推荐岗位</p>' +
+        '<p class="match-label">' + (notMatched ? '匹配结果' : '推荐岗位') + '</p>' +
         '<h2 class="match-position">' + esc(d.position_name) + '</h2>' +
         '<p class="match-reason">' + esc(d.reason) + '</p>' +
         '<div class="match-conf">' +
@@ -177,21 +180,25 @@
         (alts
           ? '<div class="match-alt"><p>也可以考虑：</p><ul>' + alts + '</ul></div>'
           : '') +
-        '<button class="btn btn-primary" id="matchStartBtn" type="button">用这个岗位面试</button>' +
+        (notMatched
+          ? '<p class="match-hint">可以先回首页挑一个岗位练练手，积累一些项目经验后再来匹配～</p>'
+          : '<button class="btn btn-primary" id="matchStartBtn" type="button">用这个岗位面试</button>') +
       '</div>';
 
     var startBtn = document.getElementById("matchStartBtn");
-    startBtn.addEventListener("click", function () {
-      startBtn.disabled = true;
-      startBtn.textContent = "正在创建面试…";
-      window.API.createSession(d.recommended).then(function (s) {
-        location.href = "interview.html?sid=" + encodeURIComponent(s.session_id);
-      }).catch(function (e) {
-        startBtn.disabled = false;
-        startBtn.textContent = "用这个岗位面试";
-        alert("创建面试失败：" + e.message);
+    if (startBtn) {
+      startBtn.addEventListener("click", function () {
+        startBtn.disabled = true;
+        startBtn.textContent = "正在创建面试…";
+        window.API.createSession(d.recommended).then(function (s) {
+          location.href = "interview.html?sid=" + encodeURIComponent(s.session_id);
+        }).catch(function (e) {
+          startBtn.disabled = false;
+          startBtn.textContent = "用这个岗位面试";
+          alert("创建面试失败：" + e.message);
+        });
       });
-    });
+    }
   }
 
   if (matchCard) {

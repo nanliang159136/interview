@@ -292,9 +292,9 @@ window.Common = (function () {
         '<div class="fb-thanks"><div class="fb-thanks-cat">' + catFace("happy") + '</div>' +
         '<h3>问卷已在新窗口打开 🐾</h3>' +
         '<p>填完记得回来呀，谢谢你！</p>' +
-        '<button class="btn btn-primary" type="button" data-close>好的</button></div>';
-      var close = dlg.querySelector("[data-close]");
-      if (close) close.addEventListener("click", closeDialog);
+        '<button class="btn btn-primary" id="fbDone" type="button">好的</button></div>';
+      var done = document.getElementById("fbDone");
+      if (done) done.addEventListener("click", closeDialog);
     });
   }
 
