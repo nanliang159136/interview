@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.group.aiinterviewer.model.AnswerRecord;
+import com.group.aiinterviewer.model.FollowUpItem;
 import com.group.aiinterviewer.model.QaHistoryItem;
 import com.group.aiinterviewer.model.Report;
 import com.group.aiinterviewer.model.ReportScores;
@@ -272,6 +273,69 @@ class ScoringServiceTest {
         assertEquals("java-backend", report.positionId());
         assertEquals("Java 后端开发", report.positionName());
         assertEquals("test0002", report.sessionId());
+    }
+
+    @Test
+    @DisplayName("qa_history 聚合：answer 只放原题回答，追问与追问回答成对进 follow_ups（对象数组）")
+    void buildQaHistoryPairsEachFollowUpWithItsAnswer() {
+        Session session = newSession();
+        AnswerRecord round1 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "第一轮回答：线程安全", 1);
+        round1.getFollowUps().add("它靠什么保证线程安全？");
+        AnswerRecord round2 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "第二轮回答：CAS 加 synchronized", 2);
+        round2.getFollowUps().add("扩容的时候呢？");
+        AnswerRecord round3 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "第三轮回答：分段迁移", 3);
+        session.getAnswers().addAll(List.of(round1, round2, round3));
+
+        List<QaHistoryItem> qa = scoringService.buildQaHistory(session);
+
+        assertEquals(1, qa.size());
+        QaHistoryItem item = qa.get(0);
+        assertEquals("第一轮回答：线程安全", item.answer(), "外层 answer 只放学生对原题的回答");
+        assertEquals(List.of(
+                new FollowUpItem("它靠什么保证线程安全？", "第二轮回答：CAS 加 synchronized"),
+                new FollowUpItem("扩容的时候呢？", "第三轮回答：分段迁移")), item.followUps());
+        assertEquals("第一轮回答：线程安全\n第二轮回答：CAS 加 synchronized\n第三轮回答：分段迁移",
+                item.fullAnswerText(), "内部打分仍要看到全部轮次的回答");
+    }
+
+    @Test
+    @DisplayName("qa_history 聚合：追问没来得及回答时保留问题，answer 为空串")
+    void buildQaHistoryKeepsUnansweredFollowUp() {
+        Session session = newSession();
+        AnswerRecord round1 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "只答了原题就结束了", 1);
+        round1.getFollowUps().add("还没回答的追问");
+        session.getAnswers().add(round1);
+
+        QaHistoryItem item = scoringService.buildQaHistory(session).get(0);
+
+        assertEquals(List.of(new FollowUpItem("还没回答的追问", "")), item.followUps());
+        assertEquals("只答了原题就结束了", item.fullAnswerText());
+    }
+
+    @Test
+    @DisplayName("qa_history 序列化：follow_ups 是 {question, answer} 对象数组，不多出内部字段")
+    void qaHistoryFollowUpsSerializeAsObjects() throws Exception {
+        Session session = newSession();
+        AnswerRecord round1 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？", "首轮回答", 1);
+        round1.getFollowUps().add("追问的问题");
+        AnswerRecord round2 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？", "追问的回答", 2);
+        session.getAnswers().addAll(List.of(round1, round2));
+
+        com.fasterxml.jackson.databind.ObjectMapper mapper =
+                new com.fasterxml.jackson.databind.ObjectMapper();
+        com.fasterxml.jackson.databind.JsonNode root = mapper.readTree(
+                mapper.writeValueAsString(scoringService.buildQaHistory(session))).get(0);
+
+        com.fasterxml.jackson.databind.JsonNode followUps = root.get("follow_ups");
+        assertTrue(followUps.isArray());
+        assertEquals("追问的问题", followUps.get(0).get("question").asText());
+        assertEquals("追问的回答", followUps.get(0).get("answer").asText());
+        assertEquals("首轮回答", root.get("answer").asText());
+        assertFalse(root.has("full_answer_text"), "fullAnswerText 只给内部用，不能出现在响应里");
     }
 
     // ==========================================================
