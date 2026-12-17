@@ -11,7 +11,8 @@ MIN_LEN = {"核心概念": 100, "校招常见提问": 40, "答题要点": 120, "
 
 errors = []
 files = []
-for role in ("java-backend", "web-frontend"):
+ROLES = ("java-backend", "web-frontend", "qa-test", "data-dev")
+for role in ROLES:
     d = os.path.join(KB, role)
     if not os.path.isdir(d):
         errors.append("缺少目录 knowledge_base/%s" % role)
@@ -95,9 +96,9 @@ for role, name, path in files:
 print("=" * 56)
 print("知识库校验结果")
 print("=" * 56)
-if len(files) < 30:
-    errors.append("知识库总篇数 %d < 30" % len(files))
-for role in ("java-backend", "web-frontend"):
+if len(files) < 60:
+    errors.append("知识库总篇数 %d < 60" % len(files))
+for role in ROLES:
     n = sum(1 for r, _, _ in files if r == role)
     if n < 15:
         errors.append("%s 篇数 %d < 15" % (role, n))
@@ -110,4 +111,4 @@ if errors:
         print("  ... 另有 %d 处" % (len(errors) - 60))
     sys.exit(1)
 
-print("✓ 全部通过：共 %d 篇（java-backend 15 / web-frontend 15），格式错误 0 处" % len(files))
+print("✓ 全部通过：共 %d 篇（四岗位各 15），格式错误 0 处" % len(files))

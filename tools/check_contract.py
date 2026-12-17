@@ -27,7 +27,7 @@ def load_questions():
     for q in qs:
         if set(q.keys()) != fields:
             errors.append("%s 字段不符合契约" % q.get("id"))
-        if q.get("position") not in ("java-backend", "web-frontend"):
+        if q.get("position") not in ("java-backend", "web-frontend", "qa-test", "data-dev"):
             errors.append("%s position 非法" % q.get("id"))
         if not isinstance(q.get("key_points"), list):
             errors.append("%s key_points 不是数组" % q.get("id"))
@@ -79,15 +79,26 @@ def bigrams(query):
     return [s[i:i + 2] for i in range(len(s) - 1)]
 
 
+# 与 A 的 RagService 一致：不同段落有检索权重，「答题要点」权重最高。
+SECTION_WEIGHT = {
+    "答题要点": 1.4,
+    "常见错误回答": 1.2,
+    "核心概念": 1.0,
+    "优秀回答范例": 0.9,
+    "校招常见提问": 0.6,
+}
+
+
 def retrieve(chunks, query, top_k=3):
-    """与 A 的 v1 一致：2 字滑窗，统计命中的不同关键词数，再按片段长度归一化。"""
+    """模拟 A 的 RagService：2 字滑窗命中不同关键词数 → 按片段长度归一化 → 乘段落权重。"""
     grams = set(bigrams(query))
     scored = []
     for c in chunks:
         text = re.sub(r"\s+", "", c["content"])
         text_grams = {text[i:i + 2] for i in range(len(text) - 1)}
         hits = len(grams & text_grams)
-        score = hits / (len(text) ** 0.5) if text else 0.0
+        base = hits / (len(text) ** 0.5) if text else 0.0
+        score = base * SECTION_WEIGHT.get(c["section"], 1.0)
         scored.append((score, c))
     scored.sort(key=lambda x: x[0], reverse=True)
     return scored[:top_k]
@@ -97,13 +108,15 @@ def main():
     qs = load_questions()
     print("题库字段对齐：%d 题，%d 处问题" % (len(qs), len([e for e in errors if "题" in e or "position" in e or "difficulty" in e or "key_points" in e])))
 
-    for pos in ("java-backend", "web-frontend"):
+    for pos in ("java-backend", "web-frontend", "qa-test", "data-dev"):
         chunks = load_chunks(pos)
         print("%s 知识库：%d 块" % (pos, len(chunks)))
 
     cases = [
         ("java-backend", "Redis 缓存穿透怎么办", "redis_cache.md", "答题要点"),
         ("web-frontend", "HTTP 缓存 强缓存 协商缓存", "network_http.md", "答题要点"),
+        ("qa-test", "等价类分组取代表值 无效用例只覆盖一个点", "equivalence_boundary.md", "答题要点"),
+        ("data-dev", "事实表直接挂维度表 冗余少但关联多", "dimensional_modeling.md", "答题要点"),
     ]
     for pos, query, want_file, want_section in cases:
         hits = retrieve(load_chunks(pos), query)
