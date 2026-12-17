@@ -159,6 +159,22 @@
   var MAX_RESUME = 2000;
 
   function renderMatchResult(d) {
+    /* 后端在简历与技术岗都不匹配时返回 matched=false / recommended 空串。
+       这时根本没有任何岗位：不显示"推荐岗位"、岗位名、匹配度、备选，
+       也不给"用这个岗位面试"按钮——否则点了会创建出没有对应题库的会话。 */
+    var notMatched = (d.matched === false) || !d.recommended;
+
+    if (notMatched) {
+      matchResult.hidden = false;
+      matchResult.innerHTML =
+        '<div class="match-card">' +
+          '<p class="match-label">匹配结果</p>' +
+          '<h2 class="match-position match-position--none">暂无合适的岗位</h2>' +
+          '<p class="match-hint">简历中未检测到相关技术经历，先回首页挑个岗位练练手吧～</p>' +
+        '</div>';
+      return;
+    }
+
     var pct = Math.round((d.confidence == null ? 0 : d.confidence) * 100);
     var alts = (d.alternatives || []).map(function (a) {
       return '<li><strong>' + esc(a.position_name) + '</strong>' + esc(a.reason) + '</li>';
@@ -181,17 +197,19 @@
       '</div>';
 
     var startBtn = document.getElementById("matchStartBtn");
-    startBtn.addEventListener("click", function () {
-      startBtn.disabled = true;
-      startBtn.textContent = "正在创建面试…";
-      window.API.createSession(d.recommended).then(function (s) {
-        location.href = "interview.html?sid=" + encodeURIComponent(s.session_id);
-      }).catch(function (e) {
-        startBtn.disabled = false;
-        startBtn.textContent = "用这个岗位面试";
-        alert("创建面试失败：" + e.message);
+    if (startBtn) {
+      startBtn.addEventListener("click", function () {
+        startBtn.disabled = true;
+        startBtn.textContent = "正在创建面试…";
+        window.API.createSession(d.recommended).then(function (s) {
+          location.href = "interview.html?sid=" + encodeURIComponent(s.session_id);
+        }).catch(function (e) {
+          startBtn.disabled = false;
+          startBtn.textContent = "用这个岗位面试";
+          alert("创建面试失败：" + e.message);
+        });
       });
-    });
+    }
   }
 
   if (matchCard) {

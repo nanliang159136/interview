@@ -8,7 +8,9 @@
 
   var POS_NAMES = {
     "java-backend": "Java 后端开发",
-    "web-frontend": "Web 前端开发"
+    "web-frontend": "Web 前端开发",
+    "qa-test": "测试开发工程师",
+    "data-dev": "数据开发工程师"
   };
 
   var chatArea = document.getElementById("chatArea");
