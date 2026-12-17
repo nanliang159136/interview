@@ -46,6 +46,15 @@ DIRECTION_QUOTA = {
                  "数据质量": 6, "业务与指标": 5, "大数据基础": 5},
 }
 
+# 难度分布配额：四岗核心 40 题均为 1 级 7 / 2 级 12 / 3 级 21；
+# web-frontend 额外 5 道「性能优化」题（2 中 3 难）另计，所以它总计 1级7 / 2级14 / 3级24
+DIFFICULTY_QUOTA = {
+    "java-backend": {1: 7, 2: 12, 3: 21},
+    "web-frontend": {1: 7, 2: 14, 3: 24},
+    "qa-test": {1: 7, 2: 12, 3: 21},
+    "data-dev": {1: 7, 2: 12, 3: 21},
+}
+
 # 全部交付后的总题数目标：java 40 + web 45 + qa-test 40 + data-dev 40 = 165；达到之前只提示，不报错，避免扩充期间每次都红
 TARGET_TOTAL = sum(EXPECT.values())
 
@@ -85,6 +94,7 @@ def main():
     counts = {}
     focus_hit = {pos: 0 for pos in FOCUS}
     dir_count = {role: {} for role in DIRECTION_QUOTA}
+    diff_count = {role: {1: 0, 2: 0, 3: 0} for role in DIFFICULTY_QUOTA}
 
     for i, q in enumerate(qs):
         tag = q.get("id", "#%d" % i)
@@ -162,6 +172,8 @@ def main():
             if hit:
                 d = hit[0]
                 dir_count[role][d] = dir_count[role].get(d, 0) + 1
+        if role in diff_count and q.get("difficulty") in (1, 2, 3):
+            diff_count[role][q["difficulty"]] += 1
 
     # 数量分布
     if len(qs) < 80:
@@ -189,6 +201,13 @@ def main():
             got = dir_count[role].get(d, 0)
             if got != want:
                 err("%s 方向 [%s] 题数 %d != 配额 %d" % (role, d, got, want))
+
+    # 四岗难度分布校验（与测试开发/数据开发统一为 7/12/21，web 多 5 道性能题）
+    for role, quota in DIFFICULTY_QUOTA.items():
+        for level, want in quota.items():
+            got = diff_count[role][level]
+            if got != want:
+                err("难度分布不符 %s 难度%d: %d != 配额 %d" % (role, level, got, want))
 
     # 同类中途递增检查
     for prefix in ("JB", "FE", "TD", "DA"):
