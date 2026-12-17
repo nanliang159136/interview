@@ -32,10 +32,14 @@ PLANNED_POSITIONS = ("qa-test", "data-dev")
 
 # 每个岗位的目标配额：技术 / 项目深挖 / 场景 / 行为
 TARGET_PER_POSITION = {"技术知识": 20, "项目经历深挖": 10, "场景题": 6, "行为题": 4}
-EXPECT = {(pos, cat): n for pos in FOCUS for cat, n in TARGET_PER_POSITION.items()}
+# web-frontend 额外补 5 题：原 6 个方向 + 新增「性能优化」，按任务卡建议取上限
+# （技术知识 3 道 + 场景题 2 道）→ web 的配额变成 23 / 10 / 8 / 4，共 45 题
+EXTRA_PER_POSITION = {"web-frontend": {"技术知识": 3, "场景题": 2}}
+EXPECT = {(pos, cat): n + EXTRA_PER_POSITION.get(pos, {}).get(cat, 0)
+          for pos in FOCUS for cat, n in TARGET_PER_POSITION.items()}
 
-# 全部交付后的总题数目标；达到之前只提示，不报错，避免扩充期间每次都红
-TARGET_TOTAL = len(FOCUS) * sum(TARGET_PER_POSITION.values())
+# 全部交付后的总题数目标：java 40 + web 45 + qa-test 40 + data-dev 40 = 165；达到之前只提示，不报错，避免扩充期间每次都红
+TARGET_TOTAL = sum(EXPECT.values())
 
 errors = []
 warns = []
@@ -148,9 +152,8 @@ def main():
     if len(qs) < 80:
         err("总题数 %d < 80（现有两岗的底线）" % len(qs))
     elif len(qs) < TARGET_TOTAL:
-        warns.append("总题数 %d，目标 %d（四岗各 %d 题），差额 %d 题"
-                     % (len(qs), TARGET_TOTAL, sum(TARGET_PER_POSITION.values()),
-                        TARGET_TOTAL - len(qs)))
+        warns.append("总题数 %d，目标 %d（java-backend 40 / web-frontend 45 / qa-test 40 / data-dev 40），差额 %d 题"
+                     % (len(qs), TARGET_TOTAL, TARGET_TOTAL - len(qs)))
 
     for (pos, cat), n in EXPECT.items():
         have = counts.get((pos, cat), 0)
@@ -169,7 +172,7 @@ def main():
     for prefix in ("JB", "FE", "TD", "DA"):
         for letter in "TPSB":
             nums = sorted(int(m.group(3)) for q in qs
-                          if (m := re.fullmatch(r"(JB|FE)-(T|P|S|B)-(\d{3})", q.get("id", "")))
+                          if (m := re.fullmatch(r"(JB|FE|TD|DA)-(T|P|S|B)-(\d{3})", q.get("id", "")))
                           and m.group(1) == prefix and m.group(2) == letter)
             if nums and nums != list(range(1, len(nums) + 1)):
                 err("%s-%s 编号不连续: %s" % (prefix, letter, nums))
