@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.group.aiinterviewer.model.AnswerRecord;
+import com.group.aiinterviewer.model.FollowUpItem;
 import com.group.aiinterviewer.model.QaHistoryItem;
 import com.group.aiinterviewer.model.Report;
 import com.group.aiinterviewer.model.ReportScores;
@@ -274,6 +275,69 @@ class ScoringServiceTest {
         assertEquals("test0002", report.sessionId());
     }
 
+    @Test
+    @DisplayName("qa_history 聚合：answer 只放原题回答，追问与追问回答成对进 follow_ups（对象数组）")
+    void buildQaHistoryPairsEachFollowUpWithItsAnswer() {
+        Session session = newSession();
+        AnswerRecord round1 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "第一轮回答：线程安全", 1);
+        round1.getFollowUps().add("它靠什么保证线程安全？");
+        AnswerRecord round2 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "第二轮回答：CAS 加 synchronized", 2);
+        round2.getFollowUps().add("扩容的时候呢？");
+        AnswerRecord round3 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "第三轮回答：分段迁移", 3);
+        session.getAnswers().addAll(List.of(round1, round2, round3));
+
+        List<QaHistoryItem> qa = scoringService.buildQaHistory(session);
+
+        assertEquals(1, qa.size());
+        QaHistoryItem item = qa.get(0);
+        assertEquals("第一轮回答：线程安全", item.answer(), "外层 answer 只放学生对原题的回答");
+        assertEquals(List.of(
+                new FollowUpItem("它靠什么保证线程安全？", "第二轮回答：CAS 加 synchronized"),
+                new FollowUpItem("扩容的时候呢？", "第三轮回答：分段迁移")), item.followUps());
+        assertEquals("第一轮回答：线程安全\n第二轮回答：CAS 加 synchronized\n第三轮回答：分段迁移",
+                item.fullAnswerText(), "内部打分仍要看到全部轮次的回答");
+    }
+
+    @Test
+    @DisplayName("qa_history 聚合：追问没来得及回答时保留问题，answer 为空串")
+    void buildQaHistoryKeepsUnansweredFollowUp() {
+        Session session = newSession();
+        AnswerRecord round1 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "只答了原题就结束了", 1);
+        round1.getFollowUps().add("还没回答的追问");
+        session.getAnswers().add(round1);
+
+        QaHistoryItem item = scoringService.buildQaHistory(session).get(0);
+
+        assertEquals(List.of(new FollowUpItem("还没回答的追问", "")), item.followUps());
+        assertEquals("只答了原题就结束了", item.fullAnswerText());
+    }
+
+    @Test
+    @DisplayName("qa_history 序列化：follow_ups 是 {question, answer} 对象数组，不多出内部字段")
+    void qaHistoryFollowUpsSerializeAsObjects() throws Exception {
+        Session session = newSession();
+        AnswerRecord round1 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？", "首轮回答", 1);
+        round1.getFollowUps().add("追问的问题");
+        AnswerRecord round2 = new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？", "追问的回答", 2);
+        session.getAnswers().addAll(List.of(round1, round2));
+
+        com.fasterxml.jackson.databind.ObjectMapper mapper =
+                new com.fasterxml.jackson.databind.ObjectMapper();
+        com.fasterxml.jackson.databind.JsonNode root = mapper.readTree(
+                mapper.writeValueAsString(scoringService.buildQaHistory(session))).get(0);
+
+        com.fasterxml.jackson.databind.JsonNode followUps = root.get("follow_ups");
+        assertTrue(followUps.isArray());
+        assertEquals("追问的问题", followUps.get(0).get("question").asText());
+        assertEquals("追问的回答", followUps.get(0).get("answer").asText());
+        assertEquals("首轮回答", root.get("answer").asText());
+        assertFalse(root.has("full_answer_text"), "fullAnswerText 只给内部用，不能出现在响应里");
+    }
+
     // ==========================================================
     // 降级文案：不能与分数自相矛盾、不能整段同句式
     // ==========================================================
@@ -314,6 +378,40 @@ class ScoringServiceTest {
         assertTrue(suggestions.get(0).contains("准备成能讲 30 秒"), "第 1 条用句式一，实际=" + suggestions.get(0));
         assertTrue(suggestions.get(1).contains("用一道你熟悉的场景"), "第 2 条必须换成句式二，实际=" + suggestions.get(1));
         assertTrue(suggestions.get(2).contains("快速评估"), "最后一条必须是固定的降级说明，实际=" + suggestions.get(2));
+    }
+
+    @Test
+    @DisplayName("降级规则版 depth = 字数分 × 0.5 + 正确性分 × 0.5：写得长但答错不再拿到高深度分")
+    void ruleDepthIsHalfLengthHalfCorrectness() {
+        // 38 字、四条要点全中：字数分 2.2、正确性 4.8 → depth = 3.5（旧算法只看字数会封顶在 2.2）
+        Session shortButRight = newSession();
+        shortButRight.getAnswers().add(new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "线程安全，CAS 与 synchronized，扩容机制，使用场景都考虑到了", 1));
+        ReportScores shortScores = scoringService.computeRuleScores("java-backend",
+                scoringService.buildQaHistory(shortButRight));
+        assertEquals(4.8, shortScores.correctness());
+        assertEquals(3.5, shortScores.depth(), "短但对：0.5×2.2 + 0.5×4.8 = 3.5");
+
+        // 255 字但与题目无关：字数分 4.5、正确性 1.5 → depth = 3.0（旧算法会盲给 4.5）
+        Session longButWrong = newSession();
+        longButWrong.getAnswers().add(new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "今天天气很好我们一起去吃饭然后散步".repeat(15), 1));
+        ReportScores longScores = scoringService.computeRuleScores("java-backend",
+                scoringService.buildQaHistory(longButWrong));
+        assertEquals(1.5, longScores.correctness());
+        assertEquals(3.0, longScores.depth(), "长但错：0.5×4.5 + 0.5×1.5 = 3.0，不能靠注水拿到 4.5");
+    }
+
+    @Test
+    @DisplayName("规则要命中：整句 key_points 换种说法也能命中，跑题回答不命中；旧关键词写法照旧")
+    void keyPointHitSupportsFullSentenceKeyPoints() {
+        String keyPoint = "复合索引必须从最左列开始匹配才能用";
+        assertTrue(ScoringService.keyPointHit("查询条件必须从最左列开始匹配，否则复合索引用不上", keyPoint),
+                "换了一种说法的回答应命中整句要点");
+        assertFalse(ScoringService.keyPointHit("索引失效可能是因为发生了数据类型转换", keyPoint),
+                "与要点无关的回答不能命中");
+        assertTrue(ScoringService.keyPointHit("ConcurrentHashMap 是线程安全的", "线程安全"),
+                "旧的关键词写法（2 字词）仍需命中");
     }
 
     // ==========================================================
@@ -369,5 +467,91 @@ class ScoringServiceTest {
         assertNotNull(value);
         assertTrue(value >= 1.0 && value <= 5.0, "分数必须在 1.0~5.0，实际=" + value);
         assertEquals(0.0, Math.abs(value * 10 - Math.round(value * 10)), 1e-9, "分数必须只有一位小数");
+    }
+
+    // ==========================================================
+    // 题目编号替换：报告文案里不许出现 JB-P-008 这种内部 ID
+    // ==========================================================
+
+    @Test
+    @DisplayName("文案里的题目编号被换成「第 N 题」")
+    void replaceQidWithQuestionOrder() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("JB-T-001", "说说 HashMap 的底层结构", "回答一", List.of(), false),
+                new QaHistoryItem("JB-P-008", "你们项目写单元测试吗", "回答二", List.of(), false));
+
+        List<String> cleaned = scoringService.replaceQids(
+                List.of("JB-P-008 未回答联合索引的具体字段和顺序"), qaHistory);
+
+        assertEquals(1, cleaned.size());
+        assertEquals("第 2 题 未回答联合索引的具体字段和顺序", cleaned.get(0));
+    }
+
+    @Test
+    @DisplayName("编号紧贴中文也能替换（Java 的 \\b 在这里不成立）")
+    void replaceQidDirectlyAfterChinese() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("JB-T-001", "第一题", "回答一", List.of(), false),
+                new QaHistoryItem("JB-T-002", "第二题", "回答二", List.of(), false),
+                new QaHistoryItem("JB-P-003", "第三题", "回答三", List.of(), false));
+
+        List<String> cleaned = scoringService.replaceQids(
+                List.of("针对JB-P-003，模拟一次压测观察耗时"), qaHistory);
+
+        assertEquals("针对第 3 题，模拟一次压测观察耗时", cleaned.get(0));
+    }
+
+    @Test
+    @DisplayName("模型编造的编号（不在本场记录里）换成「这道题」")
+    void replaceUnknownQidWithGenericText() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("JB-T-001", "第一题", "回答一", List.of(), false));
+
+        List<String> cleaned = scoringService.replaceQids(
+                List.of("FE-S-999 这题没答好"), qaHistory);
+
+        assertEquals("这道题 这题没答好", cleaned.get(0));
+    }
+
+    @Test
+    @DisplayName("一条文案里出现多个编号，全部替换")
+    void replaceMultipleQids() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("JB-T-001", "第一题", "回答一", List.of(), false),
+                new QaHistoryItem("JB-P-002", "第二题", "回答二", List.of(), false));
+
+        List<String> cleaned = scoringService.replaceQids(
+                List.of("JB-T-001 讲得不错，但 JB-P-002 缺少细节"), qaHistory);
+
+        assertEquals("第 1 题 讲得不错，但 第 2 题 缺少细节", cleaned.get(0));
+    }
+
+    @Test
+    @DisplayName("新岗位题号 TD / DA 也会被换成「第 N 题」")
+    void replaceQidForNewPositions() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("TD-T-001", "测试开发题一", "回答一", List.of(), false),
+                new QaHistoryItem("DA-P-002", "数据开发题二", "回答二", List.of(), false));
+
+        List<String> cleaned = scoringService.replaceQids(
+                List.of("TD-T-001 没讲清边界值，DA-P-002 缺指标口径", "TD-S-999 是模型编的编号"), qaHistory);
+
+        assertEquals("第 1 题 没讲清边界值，第 2 题 缺指标口径", cleaned.get(0));
+        assertEquals("这道题 是模型编的编号", cleaned.get(1));
+    }
+
+    @Test
+    @DisplayName("不含编号、空列表、null 元素都安全")
+    void replaceQidsIsSafe() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("JB-T-001", "第一题", "回答一", List.of(), false));
+
+        assertEquals(List.of(), scoringService.replaceQids(null, qaHistory));
+        assertEquals(List.of(), scoringService.replaceQids(List.of(), qaHistory));
+        assertEquals(List.of("没有编号的正常文案"),
+                scoringService.replaceQids(List.of("没有编号的正常文案"), qaHistory));
+        // null 元素应被跳过，不产生 NPE
+        assertEquals(List.of("有内容的"),
+                scoringService.replaceQids(java.util.Arrays.asList(null, "有内容的"), qaHistory));
     }
 }

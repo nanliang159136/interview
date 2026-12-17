@@ -8,7 +8,9 @@
 
   var POS_NAMES = {
     "java-backend": "Java 后端开发",
-    "web-frontend": "Web 前端开发"
+    "web-frontend": "Web 前端开发",
+    "qa-test": "测试开发工程师",
+    "data-dev": "数据开发工程师"
   };
 
   var chatArea = document.getElementById("chatArea");
@@ -42,7 +44,40 @@
     progressFill.style.width = total ? (index / total * 100) + "%" : "0%";
   }
 
-  function addBubble(role, label, text) {
+  /* ---------- 打字机：面试官的话一个字一个字冒出来 ---------- */
+  /* 为什么要排队：一次作答的回答会连着出两条气泡（先点评、再下一题），
+     如果两条同时开始打字，字就交错着往外蹦，看着像乱码。用一条 Promise 链串起来，
+     前一条打完才轮到下一条。 */
+  var typingChain = Promise.resolve();
+
+  /* 每个字之间的间隔（毫秒）。中文 28ms 左右最像真人在敲，太快没感觉、太慢让人等。 */
+  var TYPE_INTERVAL = 28;
+
+  function typewriter(el, text, onDone) {
+    // 用 Array.from 切字符：中文一个字一个码点，emoji 这种代理对也不会被切坏
+    var chars = Array.from(String(text == null ? "" : text));
+    var i = 0;
+    el.textContent = "";
+    var timer = setInterval(function () {
+      i += 1;
+      el.textContent = chars.slice(0, i).join("");
+      chatArea.scrollTop = chatArea.scrollHeight;
+      if (i >= chars.length) {
+        clearInterval(timer);
+        onDone();
+      }
+    }, TYPE_INTERVAL);
+  }
+
+  /**
+   * 往聊天区加一条气泡。
+   *
+   * @param {string}  role      "me" 学生 / 其他值都当面试官
+   * @param {string}  label     气泡上的小标题
+   * @param {string}  text      内容
+   * @param {boolean} instant   true = 直接整段显示（学生自己的话、报错提示走这条）
+   */
+  function addBubble(role, label, text, instant) {
     var row = document.createElement("div");
     row.className = "chat-row " + (role === "me" ? "is-student" : "is-interviewer");
     var bubble = document.createElement("div");
@@ -52,18 +87,34 @@
     lab.textContent = label;
     var p = document.createElement("p");
     p.className = "bubble-text";
-    p.textContent = text == null ? "" : String(text);
     bubble.appendChild(lab);
     bubble.appendChild(p);
     row.appendChild(bubble);
     chatArea.appendChild(row);
     chatArea.scrollTop = chatArea.scrollHeight;
+
+    if (role !== "interviewer" || instant) {
+      p.textContent = text == null ? "" : String(text);
+    } else {
+      typingChain = typingChain.then(function () {
+        return new Promise(function (resolve) {
+          typewriter(p, text, resolve);
+        });
+      });
+    }
   }
+
+  /* 思考中的计时器。为什么要显示秒数：模型网络抖动时后端会重试，学生只看到三个点在跳，
+     完全分不清"在思考"还是"卡死了"。把秒数显示出来，超过 8 秒再补一句"正在重试"，
+     等待就从"疑似死机"变成"能理解的过程"。 */
+  var thinkingTimer = null;
 
   function showThinking(on) {
     var old = document.getElementById("thinkingRow");
     if (old) old.parentNode.removeChild(old);
+    if (thinkingTimer) { clearInterval(thinkingTimer); thinkingTimer = null; }
     if (!on) return;
+
     var row = document.createElement("div");
     row.className = "chat-row is-interviewer";
     row.id = "thinkingRow";
@@ -72,10 +123,25 @@
     var dot = document.createElement("span");
     dot.className = "thinking";
     dot.innerHTML = "<span></span><span></span><span></span>";
+    var label = document.createElement("span");
+    label.className = "thinking-label";
+    label.textContent = "面试官思考中…";
     bubble.appendChild(dot);
+    bubble.appendChild(label);
     row.appendChild(bubble);
     chatArea.appendChild(row);
     chatArea.scrollTop = chatArea.scrollHeight;
+
+    var startedAt = Date.now();
+    thinkingTimer = setInterval(function () {
+      var seconds = Math.floor((Date.now() - startedAt) / 1000);
+      if (seconds >= 8) {
+        label.textContent = "面试官思考中… " + seconds + " 秒，网络有点慢，正在重试";
+      } else if (seconds >= 3) {
+        label.textContent = "面试官思考中… " + seconds + " 秒";
+      }
+      chatArea.scrollTop = chatArea.scrollHeight;
+    }, 1000);
   }
 
   function renderQuestion(q) {
@@ -89,10 +155,59 @@
     location.href = "report.html?sid=" + encodeURIComponent(sid);
   }
 
+  /* ---------- 结束面试后的「正在生成报告」等待界面 ---------- */
+  /* 为什么要在面试页就生成：报告页的 GET /report 如果发现报告还没生成，会现场调模型，
+     一调就是十几秒。这期间报告页只能干等（那边也有等待界面兜底），
+     而在这里先 POST /finish 生成好，报告页打开就是现成的，体感快很多。 */
+  var finishMask = null;
+  var finishTimer = null;
+  var finishing = false;
+
+  function showFinishMask() {
+    if (finishMask) return;
+    finishMask = document.createElement("div");
+    finishMask.className = "waiting-mask";
+    finishMask.innerHTML =
+      '<div class="waiting-card">' +
+        '<div class="waiting-spinner" aria-hidden="true"></div>' +
+        '<h2 class="waiting-title">正在生成你的评估报告</h2>' +
+        '<p class="waiting-text">面试官正在逐题复核你的回答，通常需要 10~20 秒，请不要关闭页面。</p>' +
+        '<p class="waiting-timer">已等待 0 秒</p>' +
+      '</div>';
+    document.body.appendChild(finishMask);
+
+    var timerEl = finishMask.querySelector(".waiting-timer");
+    var sec = 0;
+    finishTimer = setInterval(function () {
+      sec += 1;
+      if (timerEl) timerEl.textContent = "已等待 " + sec + " 秒";
+    }, 1000);
+  }
+
+  function finishThenReport() {
+    if (finishing) return;
+    finishing = true;
+    busy = true;
+    if (endBtn) endBtn.disabled = true;
+    if (sendBtn) sendBtn.disabled = true;
+    showFinishMask();
+
+    window.API.finishInterview(sid).then(function () {
+      goReport();
+    }).catch(function () {
+      /* 生成失败也不要卡在面试页：报告页会再试一次（那边有等待界面兜底） */
+      goReport();
+    });
+  }
+
   function submit() {
     if (busy || !currentQ) return;
     var text = input.value.trim();
     if (!text) { input.focus(); return; }
+
+    /* 不再限制回答字数。
+       （早先这里有一道「少于 10 个字就打回去」的前端拦截，现已删除 ——
+       学生只答「线程安全」三个字也该正常提交，由面试官自己追问让它展开。） */
 
     busy = true;
     sendBtn.disabled = true;
@@ -107,7 +222,7 @@
     window.API.submitAnswer(sid, qid, text).then(function (r) {
       showThinking(false);
       if (r.feedback) addBubble("interviewer", "面试官", r.feedback);
-      if (r.next === "finish") { goReport(); return; }
+      if (r.next === "finish") { finishThenReport(); return; }
       if (r.question) renderQuestion(r.question);
       busy = false;
       sendBtn.disabled = false;
@@ -117,8 +232,26 @@
       busy = false;
       sendBtn.disabled = false;
       sendBtn.textContent = "发送";
+
+      /* INVALID_INPUT 的真实含义是「你提交的题已经不是当前题了」——也就是说，
+         上一次提交其实成功了，只是响应慢到学生以为卡住、又按了一次。
+         这时候千万不能把旧题塞回去让他重答：旧 qid 永远对不上，会一直 400 死循环，
+         只能手动刷新页面才能出来。正确处理是直接拉当前题继续，等于帮他跳过。 */
+      if (e && e.code === "INVALID_INPUT") {
+        addBubble("面试官", "面试官", "刚才那次回答我收到了，我们继续下一题。", true);
+        window.API.getQuestion(sid).then(function (q) {
+          renderQuestion(q);
+        }).catch(function () {
+          addBubble("面试官", "面试官", "题目没拉到，请刷新页面继续。", true);
+        });
+        return;
+      }
+
       currentQ = { qid: qid, question: "（刚才那题提交失败，请把回答再说一遍）", is_follow_up: false, index: 0, total: 1 };
-      alert("提交失败：" + e.message);
+      var tip = (e && e.code === "TIMEOUT")
+        ? "等待超时。可能后端已经收到你的回答了，建议刷新页面看看当前到第几题，不要重复提交。"
+        : ("提交失败：" + e.message);
+      alert(tip);
     });
   }
 
@@ -194,7 +327,7 @@
   function init() {
     if (!sid) {
       chatArea.innerHTML = "";
-      addBubble("interviewer", "面试官", "会话失效了，请回首页重新选岗位开始。");
+      addBubble("interviewer", "面试官", "会话失效了，请回首页重新选岗位开始。", true);
       sendBtn.disabled = true;
       return;
     }
@@ -211,7 +344,7 @@
     window.API.getQuestion(sid).then(function (q) {
       renderQuestion(q);
     }).catch(function (e) {
-      addBubble("interviewer", "面试官", "题目加载失败：" + e.message);
+      addBubble("interviewer", "面试官", "题目加载失败：" + e.message, true);
     });
   }
 
@@ -221,7 +354,7 @@
   });
   endBtn.addEventListener("click", function () {
     if (!confirm("确定结束面试吗？结束后会生成报告。")) return;
-    window.API.finishInterview(sid).then(goReport).catch(goReport);
+    finishThenReport();
   });
 
   if (document.readyState === "loading") {

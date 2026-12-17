@@ -96,11 +96,11 @@ public class SessionController {
     /**
      * 创建会话的请求体。
      *
-     * @param positionId 岗位 id，只能是 java-backend / web-frontend
+     * @param positionId 岗位 id，取值见 {@code GET /api/positions}
      */
     public record CreateSessionRequest(
             @JsonProperty("position_id")
-            @NotBlank(message = "不能为空，取值 java-backend 或 web-frontend")
+            @NotBlank(message = "不能为空，请从 GET /api/positions 返回的岗位 id 中选择")
             String positionId) {
     }
 

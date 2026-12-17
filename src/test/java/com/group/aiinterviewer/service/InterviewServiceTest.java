@@ -2,12 +2,15 @@ package com.group.aiinterviewer.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.group.aiinterviewer.model.AnswerRecord;
 import com.group.aiinterviewer.model.Question;
 import com.group.aiinterviewer.model.Session;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -57,6 +60,8 @@ class InterviewServiceTest {
                 llmService, positionService, questionBankService, ragService, 8);
         interviewService = new InterviewService(
                 questionBankService, sessionStore, positionService, llmService, scoringService, 8);
+        // 随机闸门默认固定为"永远放行"：追问规则相关的旧用例不受随机数影响，才不会偶发红
+        interviewService.randomRoll = () -> 0.0;
     }
 
     // ==========================================================
@@ -96,30 +101,156 @@ class InterviewServiceTest {
     }
 
     @Test
-    @DisplayName("规则：字数够但含「没做过」也算放弃")
-    void abandonedWhenAnswerIsLongButContainsKeyword() {
+    @DisplayName("规则：长回答里只是提到「没做过」但讲了别的内容 → 不算放弃，交给模型")
+    void notAbandonedWhenLongAnswerMerelyMentionsKeyword() {
         Session session = newSession();
         Question question = javaBackendQuestions().get(0);
+        String answer = "这个功能我真的没做过，当时是组里另外一位同学负责的这一块内容，"
+                + "不过我理解应该是用消息队列削峰，再异步落库";
 
         InterviewService.Decision decision = interviewService.decide(
-                session, question, "这个功能我真的没做过，当时是组里另外一位同学负责的这一块内容", failingDecider());
+                session, question, answer, followUpDecider("嗯，那削峰之后怎么保证不丢消息？"));
 
-        assertEquals(InterviewService.NEXT_QUESTION, decision.next());
-        assertTrue(decision.abandoned());
+        assertFalse(decision.abandoned(), "长回答里有实质内容，不该被判成放弃");
+        assertFalse(session.getAnswers().get(0).isAbandoned());
+        assertEquals(InterviewService.NEXT_FOLLOW_UP, decision.next(), "应该正常进入追问");
     }
 
     @Test
-    @DisplayName("规则：本题已追问 2 次 → next_question（且不调用模型）")
+    @DisplayName("回归：「BFC 元素不会和浮动元素重叠」不能因为含「不会」被判成放弃")
+    void notAbandonedWhenAnswerSaysCannotOverlap() {
+        Session session = newSession();
+        Question question = javaBackendQuestions().get(0);
+        // 这就是线上截图里被误判的那类回答：70 多字，正经回答，只因为含「不会」
+        String answer = "BFC 元素不会和浮动元素重叠，因此可以实现左侧浮动、右侧自适应的两栏布局，"
+                + "触发方式有 float、position:absolute、display:flow-root 这些";
+
+        InterviewService.Decision decision = interviewService.decide(
+                session, question, answer, followUpDecider("那 display:flow-root 和 overflow:hidden 有什么区别？"));
+
+        assertFalse(decision.abandoned(), "正经回答被误判成放弃，就是「莫名其妙换下一题」的根因");
+        assertFalse(session.getAnswers().get(0).isAbandoned());
+        assertEquals(InterviewService.NEXT_FOLLOW_UP, decision.next());
+    }
+
+    @Test
+    @DisplayName("规则：本题已追问 2 次 → 压回 next_question，但点评要用模型针对回答说的话")
     void nextQuestionWhenFollowUpLimitReached() {
         Session session = newSession();
         Question question = javaBackendQuestions().get(0);
         session.setFollowUpCount(2);
 
+        // 模型"还想追问"，但追问次数是硬上限，必须被压回下一题
         InterviewService.Decision decision = interviewService.decide(
-                session, question, "这是一段足够长的回答，把原理和边界条件都讲到了", failingDecider());
+                session, question, "它靠 CAS 加桶级别的锁，只锁当前那个桶，所以并发度比锁整张表高很多",
+                followUpDecider("那扩容的时候呢？"));
 
-        assertEquals(InterviewService.NEXT_QUESTION, decision.next());
+        assertEquals(InterviewService.NEXT_QUESTION, decision.next(), "追问次数到上限必须换题");
         assertFalse(decision.abandoned());
+        assertEquals(STUB_FEEDBACK, decision.feedback(),
+                "到上限时不能甩固定套话，要用模型针对这次回答给的点评");
+    }
+
+    @Test
+    @DisplayName("规则：回答只有四个字也不限制 → 正常交给模型追问，不记 abandoned")
+    void shortAnswerStillGoesToModelInsteadOfSwitchingQuestion() {
+        Session session = newSession();
+        Question question = javaBackendQuestions().get(0);
+
+        InterviewService.Decision decision = interviewService.decide(
+                session, question, "线程安全", followUpDecider("线程安全具体是指什么？为什么 HashMap 不是？"));
+
+        assertEquals(InterviewService.NEXT_FOLLOW_UP, decision.next(),
+                "取消字数限制后，短回答应该正常进入追问，而不是被系统直接换题");
+        assertFalse(decision.abandoned());
+        assertFalse(session.getAnswers().get(0).isAbandoned());
+    }
+
+    @Test
+    @DisplayName("决策层：追问上限那一轮必须把 closing=true 交给决策器")
+    void decidePropagatesClosingFlagToDecider() {
+        Session session = newSession();
+        Question question = javaBackendQuestions().get(0);
+        session.setFollowUpCount(2);
+
+        List<Boolean> seen = new ArrayList<>();
+        InterviewService.FollowUpDecider decider = new InterviewService.FollowUpDecider() {
+            @Override
+            public InterviewService.FollowUpDecision decide(Session s, Question q, String a) {
+                seen.add(false);
+                return new InterviewService.FollowUpDecision(false, "", "普通轮次点评");
+            }
+
+            @Override
+            public InterviewService.FollowUpDecision decide(Session s, Question q, String a, boolean closing) {
+                seen.add(closing);
+                return new InterviewService.FollowUpDecision(false, "", "收尾点评");
+            }
+        };
+
+        InterviewService.Decision decision = interviewService.decide(
+                session, question, "这是一段正常长度的回答，把原理讲清楚了", decider);
+
+        assertEquals(List.of(true), seen, "到追问上限时，closing 必须是 true，且只调用一次");
+        assertEquals("收尾点评", decision.feedback());
+    }
+
+    @Test
+    @DisplayName("回归：生产决策器必须真的实现 4 参数重载（用方法引用会把 closing 静默丢掉）")
+    void productionDeciderOverridesClosingOverload() throws NoSuchMethodException {
+        // 坑的成因：this::modelFollowUp 绑定的是接口的单抽象方法（3 参数版），
+        // decide(..., closing) 于是走进接口 default、closing 被丢掉，
+        // 结果「追问上限」那一轮模型拿到的还是普通 prompt，收尾指令没进得去。
+        InterviewService.FollowUpDecider production = interviewService.modelDecider();
+        var fourArg = production.getClass().getMethod(
+                "decide", Session.class, Question.class, String.class, boolean.class);
+
+        assertNotEquals(InterviewService.FollowUpDecider.class, fourArg.getDeclaringClass(),
+                "modelDecider() 必须自己实现 4 参数版本，不能退回接口默认实现");
+    }
+
+    @Test
+    @DisplayName("放弃判定：整句说放弃才算，句子里带放弃词不算")
+    void isAbandonOnlyWhenWholeAnswerIsGivingUp() {
+        // 算放弃：整句就是在说不会
+        assertTrue(interviewService.isAbandon("不知道"));
+        assertTrue(interviewService.isAbandon("不知道。"));
+        assertTrue(interviewService.isAbandon("这个我是真的不知道啊"));
+        assertTrue(interviewService.isAbandon("不会"));
+        assertTrue(interviewService.isAbandon("不好意思，这题没学过"));
+        assertTrue(interviewService.isAbandon("跳过吧"));
+
+        // 不算放弃：正经回答里天然会出现「不会 / 没做过 / 忘了」
+        assertFalse(interviewService.isAbandon("BFC 元素不会和浮动元素重叠，因此可以实现左侧浮动"));
+        assertFalse(interviewService.isAbandon("不会阻塞主线程，因为用的是异步回调"));
+        assertFalse(interviewService.isAbandon("没做过这个功能，但我理解要用消息队列削峰"));
+        // 不算放弃：压根没提放弃词（哪怕只有四个字，也不限制字数）
+        assertFalse(interviewService.isAbandon("线程安全"));
+        assertFalse(interviewService.isAbandon(""));
+        assertFalse(interviewService.isAbandon(null));
+    }
+
+    @Test
+    @DisplayName("规则：同一道题的追问轮次不消耗题数配额")
+    void followUpRoundsDoNotConsumeQuestionQuota() {
+        Session session = newSession();
+        Question question = javaBackendQuestions().get(0);
+
+        // 同一道题已经答了 7 轮（1 次首答 + 若干追问），加上本次共 8 次作答，
+        // 但「不同的题」只有 1 道 —— 按旧口径会被判成答满 8 题直接结束，这是 bug
+        for (int i = 0; i < 7; i++) {
+            session.getAnswers().add(
+                    new AnswerRecord(question.id(), question.question(), "同一道题的一次作答内容", i + 1));
+        }
+        // 这道题的追问轮次已经用满，本次作答必然走到「追问上限」规则分支
+        session.setFollowUpCount(2);
+
+        InterviewService.Decision decision = interviewService.decide(
+                session, question, "这是一段足够长的回答，把原理和边界条件都讲到了",
+                followUpDecider("顺便问一下，这道题还有别的坑吗？"));
+
+        assertNotEquals(InterviewService.NEXT_FINISH, decision.next());
+        assertEquals(InterviewService.NEXT_QUESTION, decision.next());
     }
 
     @Test
@@ -136,6 +267,39 @@ class InterviewServiceTest {
         assertEquals(InterviewService.NEXT_FOLLOW_UP, decision.next());
         assertEquals("那 JVM 里对象是在哪块内存分配的？", decision.followUpText());
         assertEquals("讲了分区但没说对象分配", decision.feedback());
+    }
+
+    @Test
+    @DisplayName("随机追问闸门：模型想追问但没放行 → 换下一题，点评仍用模型给的，不追问")
+    void randomGateDeniesFollowUpAndKeepsModelFeedback() {
+        Session session = newSession();
+        Question question = javaBackendQuestions().get(0);
+        interviewService.randomRoll = () -> 0.5; // 第 1 次追问阈值 0.5，等于阈值不放行
+
+        InterviewService.Decision decision = interviewService.decide(
+                session, question, "这是一段足够长的回答，把原理和边界条件都讲到了",
+                followUpDecider("那 JVM 里对象是在哪块内存分配的？"));
+
+        assertEquals(InterviewService.NEXT_QUESTION, decision.next(), "闸门未放行应直接换题");
+        assertNull(decision.followUpText());
+        assertEquals(STUB_FEEDBACK, decision.feedback(), "不追问也要保留模型针对这次回答的点评");
+        assertEquals(0, session.getFollowUpCount(), "未追问，追问计数不应增加");
+    }
+
+    @Test
+    @DisplayName("随机追问闸门概率：第 1 次 0.5、第 2 次 0.25，逐次收紧")
+    void randomGateThresholdsTightenOnSecondFollowUp() {
+        interviewService.randomRoll = () -> 0.5;
+        assertFalse(interviewService.allowFollowUpByChance(0), "第 1 次：0.5 < 0.5 不成立");
+        assertFalse(interviewService.allowFollowUpByChance(1), "第 2 次：0.5 < 0.25 不成立");
+
+        interviewService.randomRoll = () -> 0.3;
+        assertTrue(interviewService.allowFollowUpByChance(0), "第 1 次：0.3 < 0.5 放行");
+        assertFalse(interviewService.allowFollowUpByChance(1), "第 2 次：0.3 < 0.25 不成立，闸门更紧");
+
+        interviewService.randomRoll = () -> 0.24;
+        assertTrue(interviewService.allowFollowUpByChance(0));
+        assertTrue(interviewService.allowFollowUpByChance(1), "0.24 < 0.25 才放行第 2 次追问");
     }
 
     @Test
@@ -265,5 +429,23 @@ class InterviewServiceTest {
         return (session, question, answerText) -> {
             throw new AssertionError("规则已经命中时不应该调用大模型");
         };
+    }
+
+    /** 假决策器统一返回的点评，用来断言"用的是模型的点评而不是固定套话"。 */
+    private static final String STUB_FEEDBACK = "针对这次回答的点评";
+
+    /**
+     * 一个"总是决定追问"的假决策器。
+     *
+     * <p>用来测两种情况：<br>
+     * ① 正常轮次里应该真的进入追问；<br>
+     * ② 追问次数到上限时，即使它说要追问，也必须被压回下一题。</p>
+     *
+     * @param followUpText 假决策器给出的追问文本
+     * @return 假决策器
+     */
+    private InterviewService.FollowUpDecider followUpDecider(String followUpText) {
+        return (session, question, answerText) ->
+                new InterviewService.FollowUpDecision(true, followUpText, STUB_FEEDBACK);
     }
 }

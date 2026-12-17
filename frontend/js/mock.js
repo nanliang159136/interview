@@ -26,6 +26,18 @@ window.Mock = (function () {
         name: "Web 前端开发",
         description: "面向校招 Web 前端岗位的模拟面试，覆盖语言核心、浏览器原理与工程化。",
         focus: ["HTML/CSS", "JavaScript 核心", "浏览器渲染", "网络与缓存", "框架原理", "工程化"]
+      },
+      {
+        id: "qa-test",
+        name: "测试开发工程师",
+        description: "面向校招测试开发岗位的模拟面试，覆盖用例设计、接口测试与自动化。",
+        focus: ["测试基础", "用例设计", "接口测试", "自动化与单元测试", "数据库与SQL", "性能测试", "缺陷与流程"]
+      },
+      {
+        id: "data-dev",
+        name: "数据开发工程师",
+        description: "面向校招数据开发岗位的模拟面试，覆盖 SQL、数仓与数据处理。",
+        focus: ["SQL 与优化", "数据建模", "Python 数据处理", "数仓与ETL", "数据质量", "业务与指标", "大数据基础"]
       }
     ]
   };
@@ -158,8 +170,14 @@ window.Mock = (function () {
         question: "HashMap 与 ConcurrentHashMap 的区别？",
         answer: "ConcurrentHashMap 是线程安全的，HashMap 不是。前者通过 CAS 和 synchronized 保证并发安全。",
         follow_ups: [
-          "那 ConcurrentHashMap 是怎么保证扩容线程安全的？",
-          "JDK 1.8 之后为什么放弃了分段锁？"
+          {
+            question: "那 ConcurrentHashMap 是怎么保证扩容线程安全的？",
+            answer: "扩容时通过 ForwardingNode 标记迁移中的桶，读操作遇到它会转到新表继续查；写操作帮忙一起迁移，用 synchronized 锁住单个桶，配合 CAS 保证同一时刻只有一个线程迁移该桶。"
+          },
+          {
+            question: "JDK 1.8 之后为什么放弃了分段锁？",
+            answer: "分段锁把整个表切成固定几段，并发度被段数限制。1.8 改成对每个桶（链表头节点）单独加锁，锁粒度更细，并发度随桶数提升，并用 CAS 处理无冲突的插入。"
+          }
         ],
         abandoned: false
       },
@@ -230,6 +248,118 @@ window.Mock = (function () {
     answerCursor = 0;
   }
 
+  /* ============================================================
+     第二版新增假数据：历史记录列表 / 简历匹配
+     （后端接口下午才上线，先用假数据把页面画通）
+     ============================================================ */
+  var MOCK_SESSIONS = {
+    total: 4,
+    sessions: [
+      {
+        session_id: "316bdbdc", position_id: "java-backend",
+        position_name: "Java 后端开发", created_at: "2026-12-13T14:03:51",
+        duration_seconds: 245, status: "done",
+        answered_count: 8, total_count: 8, overall: 3.4
+      },
+      {
+        session_id: "a1b2c3d4", position_id: "web-frontend",
+        position_name: "Web 前端开发", created_at: "2026-12-12T20:15:30",
+        duration_seconds: 430, status: "partial",
+        answered_count: 5, total_count: 8, overall: 2.8
+      },
+      {
+        session_id: "e5f6g7h8", position_id: "java-backend",
+        position_name: "Java 后端开发", created_at: "2026-12-11T09:42:10",
+        duration_seconds: 120, status: "empty",
+        answered_count: 0, total_count: 8, overall: null
+      },
+      {
+        session_id: "i9j0k1l2", position_id: "web-frontend",
+        position_name: "Web 前端开发", created_at: "2026-12-10T16:20:00",
+        duration_seconds: 310, status: "done",
+        answered_count: 8, total_count: 8, overall: 4.1
+      }
+    ]
+  };
+
+  var MOCK_MATCH = {
+    recommended: "java-backend",
+    position_name: "Java 后端开发",
+    reason: "提到 Spring Boot、MySQL 和接口开发经验，与后端岗位匹配",
+    confidence: 0.86,
+    alternatives: [
+      {
+        position_id: "web-frontend", position_name: "Web 前端开发",
+        reason: "也提到了一些页面开发经历，可以作为备选"
+      }
+    ]
+  };
+
+  /* ---------------- 简历匹配（按内容判断，避免乱打也推荐） ----------------
+     规则：简历里出现任一技术关键词才推荐对应岗位；全是乱打的数字/文字
+     则 matched=false、"暂无合适的岗位"。字段与契约一致。 */
+  var MATCH_RULES = [
+    {
+      id: "java-backend", name: "Java 后端开发",
+      words: ["java", "spring", "springboot", "mybatis", "mysql", "redis", "jvm", "后端", "微服务", "dubbo", "kafka", "线程池", "并发"]
+    },
+    {
+      id: "web-frontend", name: "Web 前端开发",
+      words: ["前端", "javascript", "typescript", "vue", "react", "angular", "html", "css", "浏览器", "webpack", "vite", "node", "dom", "页面"]
+    },
+    {
+      id: "qa-test", name: "测试开发工程师",
+      words: ["测试", "qa", "自动化测试", "测试用例", "selenium", "pytest", "jmeter", "接口测试", "性能测试", "缺陷", "质量"]
+    },
+    {
+      id: "data-dev", name: "数据开发工程师",
+      words: ["数据", "etl", "hadoop", "spark", "hive", "数据仓库", "数仓", "sql", "flink", "大数据", "数据管道"]
+    }
+  ];
+
+  function matchResumeSmart(resumeText) {
+    var text = String(resumeText || "").toLowerCase();
+    var hits = [];
+    MATCH_RULES.forEach(function (rule) {
+      var score = 0;
+      rule.words.forEach(function (w) {
+        if (text.indexOf(w) !== -1) { score += 1; }
+      });
+      if (score > 0) { hits.push({ rule: rule, score: score }); }
+    });
+
+    /* 一个技术词都没命中：暂无合适的岗位，不推荐任何岗位 */
+    if (hits.length === 0) {
+      return {
+        matched: false,
+        recommended: "",
+        position_name: "",
+        reason: "简历中没有检测到与目标岗位相关的技术经历或关键词",
+        confidence: 0.1,
+        alternatives: []
+      };
+    }
+
+    hits.sort(function (a, b) { return b.score - a.score; });
+    var top = hits[0];
+    var alts = hits.slice(1, 3).map(function (h) {
+      return {
+        position_id: h.rule.id,
+        position_name: h.rule.name,
+        reason: "简历中也提到了一些相关经历，可以作为备选"
+      };
+    });
+
+    return {
+      matched: true,
+      recommended: top.rule.id,
+      position_name: top.rule.name,
+      reason: "简历中检测到与" + top.rule.name + "相关的技术经历与关键词",
+      confidence: Math.min(0.9, 0.55 + top.score * 0.06),
+      alternatives: alts
+    };
+  }
+
   /* 提供一个统一出口，api.js 只认这里 */
   return {
     MOCK_POSITIONS: MOCK_POSITIONS,
@@ -237,6 +367,9 @@ window.Mock = (function () {
     MOCK_ANSWER_RESULTS: MOCK_ANSWER_RESULTS,
     MOCK_REPORT: MOCK_REPORT,
     MOCK_REPORT_EMPTY: MOCK_REPORT_EMPTY,
+    MOCK_SESSIONS: MOCK_SESSIONS,
+    MOCK_MATCH: MOCK_MATCH,
+    matchResumeSmart: matchResumeSmart,
     nextAnswerResult: nextAnswerResult,
     resetCursor: resetCursor
   };

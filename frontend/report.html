@@ -14,7 +14,7 @@
     现在页面不加载任何 js，双击即可打开。
   -->
 </head>
-<body>
+<body class="is-report-loading">
 
   <header class="app-header">
     <div class="inner">
@@ -24,6 +24,24 @@
       </div>
     </div>
   </header>
+
+  <!-- 生成报告的等待界面。
+       注意它写在 HTML 里、并且默认可见，而不是等 JS 再插入：
+       下面那些分数/题数/评语都是骨架示例值，生成报告要十几秒，
+       让 JS 来盖的话中间会有一瞬间把假数据露给学生。 -->
+  <div class="waiting-mask" id="reportWaiting">
+    <div class="waiting-card">
+      <div class="waiting-spinner" aria-hidden="true"></div>
+      <h2 class="waiting-title">正在生成你的评估报告</h2>
+      <p class="waiting-text" id="waitingText">面试官正在逐题复核你的回答，这一步通常需要 10~20 秒。</p>
+      <p class="waiting-timer" id="waitingTimer">已等待 0 秒</p>
+      <div class="waiting-actions">
+        <button class="btn btn-ghost" id="waitingHome" type="button">返回首页</button>
+        <button class="btn btn-primary" id="waitingRetry" type="button">再试一次</button>
+      </div>
+    </div>
+  </div>
+
 
   <main class="container report-page">
 
@@ -157,15 +175,20 @@
     </section>
 
     <!-- ---------------- 底部操作 ---------------- -->
+    <!-- 从历史列表点进来（地址带 from=history）时，JS 会隐藏「返回首页 / 再面一次」，
+         只留「返回历史报告」+「导出报告」；正常面试完成的报告仍是这三个按钮。 -->
     <div class="report-actions">
-      <button class="btn btn-ghost" type="button">再面一次</button>
-      <button class="btn btn-primary" type="button">导出报告</button>
+      <button class="btn btn-ghost" id="backToHistoryBtn" type="button" hidden>← 返回历史报告</button>
+      <button class="btn btn-ghost" id="homeBtn" type="button">返回首页</button>
+      <button class="btn btn-ghost" id="againBtn" type="button">再面一次</button>
+      <button class="btn btn-primary" id="exportBtn" type="button">导出报告</button>
     </div>
 
   </main>
 
   <script src="js/mock.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/common.js"></script>
   <script src="js/report.js"></script>
 </body>
 </html>

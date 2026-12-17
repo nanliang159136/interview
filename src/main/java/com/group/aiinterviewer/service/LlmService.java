@@ -51,14 +51,60 @@ public class LlmService {
     /** 建立 TCP 连接的超时时间（不含等待模型生成）。 */
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
 
-    /** 单次请求的总超时时间，任务卡要求 30 秒。 */
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    /**
+     * 单次请求的超时时间。
+     *
+     * <p>任务卡写的是 30 秒，但那个数字是给"能容忍慢"的批处理场景的。作答接口是
+     * <b>交互式</b>的：学生点完发送就盯着屏幕等，30 秒 × 3 次尝试最坏能拖到 90 秒，
+     * 页面看起来就是卡死了。实测出现过「作答请求 22 秒」被当成卡住的情况，
+     * 所以这里收到 15 秒（qwen-plus 判追问正常只要 1~2 秒，15 秒已经非常宽松）。</p>
+     */
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
-    /** 重试次数：首次失败后再试 2 次，即总共最多 3 次请求。 */
-    private static final int MAX_RETRIES = 2;
+    /**
+     * 重试次数：首次失败后再试 1 次，即总共最多 2 次请求。
+     *
+     * <p>从 2 次收到 1 次：最坏耗时从 90 秒降到约 31 秒。少一次重试的代价是
+     * 偶发失败时降级为"下一题"，但比让学生盯着空白屏幕等一分半要好得多。</p>
+     */
+    private static final int MAX_RETRIES = 1;
 
     /** /api/ping 探测用的超时时间：必须很短，不能拖慢健康检查。 */
-    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(1);
+    /**
+     * 探活超时。
+     *
+     * <p>早先设的是 1 秒，实测百炼的 {@code /models} 正常只要 0.2 秒左右。但网络稍有抖动
+     * （WiFi 波动、同时有别的请求在跑、DNS 冷启动）就会超过 1 秒，首页状态条随即跳出
+     * 「AI 服务异常」—— 而模型其实完全可用。这种<b>误报比真故障更烦人</b>，
+     * 所以放宽到 5 秒。</p>
+     */
+    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(5);
+
+    /** 探活成功的缓存时长：这期间重复调 ping 直接复用结果，不再打网络。 */
+    private static final long PROBE_CACHE_OK_MS = 120_000L;
+
+    /**
+     * 探活失败后的缓存时长。
+     *
+     * <p>早先是 15 秒，实测体验很差：一次网络抖动命中失败缓存后，首页那条状态带会红整整
+     * 15 秒，学生截图来问「AI 服务异常了」，过一会儿又自己好了 —— 而模型从头到尾都可用。
+     * 缩短到 5 秒，配合下面的「失败再试一次」，才能做到「抖一下但不吓人」。</p>
+     */
+    private static final long PROBE_CACHE_FAIL_MS = 5_000L;
+
+    /**
+     * 第一次探活失败后，等这么久再试第二次。
+     *
+     * <p>为什么留 300ms 而不是立刻重试：瞬间性的失败（DNS 冷启动、连接被 RST、WiFi 切换）
+     * 往往几十毫秒内就恢复，立刻重试有概率撞在同一口气上；300ms 足够避开，又不影响首页体感。</p>
+     */
+    private static final long PROBE_RETRY_GAP_MS = 300L;
+
+    /** 上次探活的结果（成功为 true）。volatile 因为 ping 可能被多个请求线程同时调用。 */
+    private volatile boolean lastProbeOk = false;
+
+    /** 上次探活的时刻，单位毫秒；0 表示还没探过。 */
+    private volatile long lastProbeAtMillis = 0L;
 
     /**
      * 报告生成专用超时：45 秒。
@@ -143,11 +189,11 @@ public class LlmService {
      * @param model   模型名
      */
     public LlmService(@Value("${llm.api-key:}") String apiKey,
-                      @Value("${llm.base-url:https://api.deepseek.com}") String baseUrl,
-                      @Value("${llm.model:deepseek-chat}") String model) {
+                      @Value("${llm.base-url:https://dashscope.aliyuncs.com/compatible-mode/v1}") String baseUrl,
+                      @Value("${llm.model:qwen-plus}") String model) {
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.baseUrl = normalizeBaseUrl(baseUrl);
-        this.model = (model == null || model.isBlank()) ? "deepseek-chat" : model.trim();
+        this.model = (model == null || model.isBlank()) ? "qwen-plus" : model.trim();
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(CONNECT_TIMEOUT)
                 .build();
@@ -360,6 +406,36 @@ public class LlmService {
         if (apiKey.isBlank()) {
             return false;
         }
+
+        // 结果缓存：首页每次刷新、前端每次轮询都会打到这里，没必要每次都真发一次 HTTP。
+        // 成功缓存久（模型可用这件事不会一秒一变），失败缓存短（网络恢复后要能尽快好转）。
+        long now = System.currentTimeMillis();
+        long ttl = lastProbeOk ? PROBE_CACHE_OK_MS : PROBE_CACHE_FAIL_MS;
+        if (lastProbeAtMillis > 0 && now - lastProbeAtMillis < ttl) {
+            return lastProbeOk;
+        }
+
+        // 单次失败不直接判死：再试一次。
+        // 实测百炼的 /models 偶发超过 5 秒或瞬时被拒，一次抖动就把首页状态带打成
+        // 「AI 服务异常」，而模型其实完全可用 —— 这种误报在答辩现场最要命，
+        // 所以宁可多花 300ms，也不能让一次抖动变成红点。
+        boolean ok = probeOnce();
+        if (!ok) {
+            sleepQuietly(PROBE_RETRY_GAP_MS);
+            ok = probeOnce();
+        }
+
+        lastProbeOk = ok;
+        lastProbeAtMillis = System.currentTimeMillis();
+        return ok;
+    }
+
+    /**
+     * 真正发一次 {@code GET /models} 探测。
+     *
+     * @return true 表示 HTTP 2xx（Key 有效且服务可达）
+     */
+    private boolean probeOnce() {
         try {
             HttpRequest probe = HttpRequest.newBuilder(endpoint("/models"))
                     .timeout(PROBE_TIMEOUT)
@@ -542,14 +618,14 @@ public class LlmService {
     }
 
     /**
-     * 规范化 baseUrl：去空格、去结尾斜杠，空值回落到 DeepSeek 官方地址。
+     * 规范化 baseUrl：去空格、去结尾斜杠，空值回落到百炼的 OpenAI 兼容地址。
      *
      * @param rawBaseUrl 原始配置值
      * @return 规范化后的地址（不带结尾斜杠）
      */
     private static String normalizeBaseUrl(String rawBaseUrl) {
         String normalized = (rawBaseUrl == null || rawBaseUrl.isBlank())
-                ? "https://api.deepseek.com"
+                ? "https://dashscope.aliyuncs.com/compatible-mode/v1"
                 : rawBaseUrl.trim();
         while (normalized.endsWith("/")) {
             normalized = normalized.substring(0, normalized.length() - 1);

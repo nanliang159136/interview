@@ -23,8 +23,8 @@
 | 层 | 选型 |
 |---|---|
 | 前端 | 纯 HTML + CSS + 原生 JS（ES6），**不引入框架、不引入构建工具**；图表用 ECharts CDN，离线时降级为纯 CSS 条形图 |
-| 后端 | **二选一**（组长 12/11 上午 10 点前拍板）：**P = Python 3.11 + FastAPI**　/　**J = JDK 17 + Spring Boot 3 + Maven** |
-| 大模型 | DeepSeek（主力）/ 通义千问 / 智谱 GLM，均为 OpenAI 兼容接口，换模型只改 baseUrl + model |
+| 后端 | **J = JDK 19 + Spring Boot 3.3.5 + Maven**（已定稿；方案 P 作废） |
+| 大模型 | 阿里云百炼 `qwen-plus`（OpenAI 兼容模式，与语音识别同一个 Key）/ 备选 DeepSeek、智谱 GLM，均为 OpenAI 兼容接口，换模型只改 baseUrl + model |
 | 数据 | 内存结构 + JSON 文件；**不引入 MySQL / Redis / MongoDB** |
 | RAG | v1 关键词匹配打分；不引入向量库 |
 | 语音 | 浏览器 MediaRecorder 录 webm → `POST /api/asr` → 后端转发云端 ASR → 文字回填输入框 |
@@ -145,7 +145,9 @@
   "suggestions": ["建议整理一份 JVM 调优的实战案例，用具体参数说明"],
   "references": [{ "title": "Redis 缓存设计", "file": "knowledge_base/java-backend/redis_cache.md" }],
   "qa_history": [
-    { "qid": "JB-T-001", "question": "...", "answer": "...", "follow_ups": ["..."], "abandoned": false }
+    { "qid": "JB-T-001", "question": "...", "answer": "学生对原题的首轮回答",
+      "follow_ups": [{ "question": "追问的问题", "answer": "学生对这次追问的回答" }],
+      "abandoned": false }
   ],
   "status": "done"
 }
@@ -157,6 +159,7 @@
 - `status`：`done`（正常）/ `partial`（有题放弃作答）/ `empty`（一题未答）
 - 数组字段**永远返回数组**，没有内容时返回 `[]`，**绝不返回 null**
 - `answered_count` 与 `total_count` 必须与 `qa_history` 的长度自洽
+- `qa_history[].follow_ups` 是**对象数组**，每项 `{ "question": "追问的问题", "answer": "学生对追问的回答" }`；`qa_history[].answer` 只放学生对**原题**的首轮回答，追问的回答放在 `follow_ups` 里、不要拼进 `answer`；追问没回答时 `answer` 为 `""`，没有追问时 `follow_ups` 为 `[]`
 
 ---
 
@@ -245,10 +248,12 @@ source: 牛客网面经整理 + Redis 官方文档
 
 | 条件 | 决策 |
 |---|---|
-| 回答 < 10 字，或含「不知道/不会/没做过/忘了/跳过」 | 不追问，直接下一题，本题标记 `abandoned` |
-| 当前题已追问 2 次 | 不追问，下一题 |
-| 已答满 8 题 | `finish` |
-| 其它情况 | 交给大模型判断是否追问 |
+| 已答满 8 道**不同**的题 | `finish` |
+| 整句就是在说「不知道 / 不会 / 没做过 / 跳过」等（去掉这些词与语气词后没有实质内容） | 不追问，下一题，本题标记 `abandoned` |
+| 当前题已追问 2 次 | 不追问，下一题（这一轮仍调模型，只让它针对回答写一句点评） |
+| 其它情况 | 调大模型判断是否追问；模型说要追问后还要过一道**随机闸门**：本题第 1 次追问 50% 概率放行、第 2 次 25% 概率放行（避免每题都追满 3 轮、节奏太密）。放行 → `follow_up`；未放行 → 不追问、下一题（保留模型对这次回答的点评） |
+
+> 追问硬上限仍是每题 2 次（第 1 次首答 + 最多 2 次追问 = 最多 3 轮）；随机闸门只降低实际追问次数，不放宽上限。
 
 ---
 

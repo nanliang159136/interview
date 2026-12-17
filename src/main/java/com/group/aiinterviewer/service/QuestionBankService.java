@@ -102,8 +102,25 @@ public class QuestionBankService {
         this.questions = List.copyOf(loaded);
         this.questionIndex = buildIndex(this.questions);
         this.sourceDescription = source;
-        log.info("题库加载成功：{} 题（java-backend {} 题 / web-frontend {} 题），来源：{}",
-                this.questions.size(), countByPosition("java-backend"), countByPosition("web-frontend"), source);
+        log.info("题库加载成功：{} 题（{}），来源：{}",
+                this.questions.size(), countByPositionSummary(), source);
+    }
+
+    /**
+     * 各岗位题数的汇总文案，例如 {@code java-backend 40 题 / qa-test 0 题}。
+     *
+     * <p>为什么不再写死两个岗位：岗位扩到四个后，日志里只报两个岗位会误导排查。</p>
+     *
+     * @return 汇总字符串
+     */
+    private String countByPositionSummary() {
+        return this.questions.stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        Question::position, java.util.LinkedHashMap::new,
+                        java.util.stream.Collectors.counting()))
+                .entrySet().stream()
+                .map(entry -> entry.getKey() + " " + entry.getValue() + " 题")
+                .collect(java.util.stream.Collectors.joining(" / "));
     }
 
     /**

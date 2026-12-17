@@ -5,15 +5,294 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI 模拟面试 - 首页</title>
   <link rel="stylesheet" href="css/style.css">
-  <!--
-    T-C-01 阶段说明：
-    本页目前是静态骨架，内容为占位。
-    T-C-02 会改成：进来先调 API.getPing() 显示服务状态，
-    再调 API.getPositions() 动态渲染岗位卡，点按钮创建会话后跳转。
-    现在页面不加载任何 js，双击即可打开，不会报错。
-  -->
 </head>
 <body>
+
+  <!-- 背景插画共用渐变（颜色走主题变量，换套装自动变） -->
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <defs>
+      <linearGradient id="shGradA" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:var(--primary);stop-opacity:.12"/>
+        <stop offset=".55" style="stop-color:var(--primary);stop-opacity:.055"/>
+        <stop offset="1" style="stop-color:var(--primary);stop-opacity:.01"/>
+      </linearGradient>
+      <linearGradient id="shGradB" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:var(--primary-dark);stop-opacity:.08"/>
+        <stop offset="1" style="stop-color:var(--primary);stop-opacity:0"/>
+      </linearGradient>
+      <radialGradient id="shGradC" cx=".35" cy=".3" r=".8">
+        <stop offset="0" style="stop-color:var(--primary);stop-opacity:.10"/>
+        <stop offset=".6" style="stop-color:var(--primary);stop-opacity:.04"/>
+        <stop offset="1" style="stop-color:var(--primary);stop-opacity:0"/>
+      </radialGradient>
+      <radialGradient id="shGlow" cx=".5" cy=".5" r=".5">
+        <stop offset="0" style="stop-color:var(--primary);stop-opacity:.06"/>
+        <stop offset="1" style="stop-color:var(--primary);stop-opacity:0"/>
+      </radialGradient>
+    </defs>
+  </svg>
+
+  <!-- ============ 各视图全屏背景插画层 ============
+       固定在视口上（不属于居中容器），从页面左上角（0,0）沿对角线铺满整页，
+       左右两边都有内容；颜色全部走主题变量，换套装自动跟着变。
+       每个视图只显示自己那张，避免叠在一起。 -->
+
+  <!-- 首页：对话气泡 / 问号 / 麦克风 / 清单卡片 / 星星菱形 -->
+  <svg class="view-bg" id="bgHome" viewBox="0 0 1440 900" preserveAspectRatio="xMinYMin slice" fill="none" aria-hidden="true">
+    <circle cx="40" cy="-20" r="520" fill="url(#shGlow)"/>
+    <path d="M -30 150 C 250 270 380 110 610 220 C 830 325 930 540 1140 620 C 1270 672 1370 770 1480 885"
+          stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5" stroke-dasharray="1 15" stroke-linecap="round"/>
+
+    <!-- 左上角：大对话气泡（出血贴边） -->
+    <g transform="rotate(-7 140 120)">
+      <path d="M 34 204 l -8 50 54 -44" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".16" stroke-width="2.5" stroke-linejoin="round"/>
+      <rect x="-72" y="8" width="336" height="204" rx="46" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".16" stroke-width="2.5"/>
+      <rect x="4" y="62" width="168" height="15" rx="7.5" fill="var(--primary)" fill-opacity=".12"/>
+      <rect x="4" y="96" width="128" height="12" rx="6" fill="var(--primary)" fill-opacity=".09"/>
+      <rect x="4" y="126" width="96" height="12" rx="6" fill="var(--primary)" fill-opacity=".07"/>
+      <rect x="4" y="156" width="60" height="12" rx="6" fill="var(--primary)" fill-opacity=".06"/>
+    </g>
+
+    <!-- 左侧留白区：大问号 -->
+    <text x="22" y="478" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="150" font-weight="800"
+          fill="var(--primary)" fill-opacity=".10" transform="rotate(8 80 420)">?</text>
+    <!-- 左侧：竖长圆角方块出血 -->
+    <rect x="-82" y="236" width="152" height="360" rx="54" transform="rotate(-6 0 416)"
+          fill="url(#shGradB)" stroke="var(--primary)" stroke-opacity=".08" stroke-width="2.5"/>
+    <!-- 左下：五角星线稿 -->
+    <path d="M 92 588 l 10 25 27 3 -20 18 6 27 -23 -14 -24 14 7 -27 -20 -18 27 -3 z"
+          stroke="var(--primary)" stroke-opacity=".15" stroke-width="2.5" stroke-linejoin="round"/>
+
+    <!-- 右侧：清单卡片 -->
+    <g transform="rotate(9 1340 420)">
+      <rect x="1272" y="318" width="140" height="190" rx="26" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5"/>
+      <path d="M 1298 358 l 9 9 16 -18" stroke="var(--primary)" stroke-opacity=".18" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="1334" y="350" width="52" height="9" rx="4.5" fill="var(--primary)" fill-opacity=".11"/>
+      <path d="M 1298 398 l 9 9 16 -18" stroke="var(--primary)" stroke-opacity=".15" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="1334" y="390" width="42" height="9" rx="4.5" fill="var(--primary)" fill-opacity=".09"/>
+      <path d="M 1298 438 l 9 9 16 -18" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="1334" y="430" width="32" height="9" rx="4.5" fill="var(--primary)" fill-opacity=".07"/>
+    </g>
+    <!-- 右上：小菱形 -->
+    <rect x="1352" y="120" width="50" height="50" rx="10" transform="rotate(26 1377 145)"
+          fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2"/>
+    <!-- 右中：四角星 -->
+    <path d="M 1214 470 l 6 17 17 6 -17 6 -6 17 -6 -17 -17 -6 17 -6 z" fill="var(--primary)" fill-opacity=".12"/>
+
+    <!-- 底部左侧：大圆角方块出血 -->
+    <rect x="-130" y="690" width="400" height="330" rx="92" transform="rotate(-14 60 850)"
+          fill="url(#shGradB)" stroke="var(--primary)" stroke-opacity=".07" stroke-width="2.5"/>
+    <!-- 底部中左：麦克风线稿 -->
+    <g transform="translate(520 758) rotate(-12)" stroke="var(--primary)" stroke-opacity=".16" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="0" y="0" width="46" height="76" rx="23" fill="url(#shGradA)"/>
+      <path d="M -16 38 a 39 39 0 0 0 78 0"/>
+      <path d="M 23 77 v 20 M 6 97 h 34"/>
+    </g>
+    <!-- 底部中右：三角形 / 菱形 -->
+    <path d="M 786 846 l 36 -62 36 62 z" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5" stroke-linejoin="round" transform="rotate(-8 822 816)"/>
+    <rect x="966" y="764" width="68" height="68" rx="14" transform="rotate(45 1000 798)"
+          fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2"/>
+    <!-- 右下：星形 + 圆角方块出血 -->
+    <path d="M 1150 764 l 11 27 29 3 -22 19 7 28 -25 -15 -26 15 7 -28 -22 -19 29 -3 z"
+          fill="var(--primary)" fill-opacity=".08" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2.5" stroke-linejoin="round"/>
+    <rect x="1296" y="720" width="300" height="300" rx="74" transform="rotate(16 1446 870)"
+          fill="url(#shGradC)" stroke="var(--primary)" stroke-opacity=".08" stroke-width="2.5"/>
+    <!-- 小十字点缀 -->
+    <path d="M 640 130 v 22 M 629 141 h 22" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M 1196 250 v 20 M 1186 260 h 20" stroke="var(--primary)" stroke-opacity=".11" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M 470 690 v 20 M 460 700 h 20" stroke="var(--primary)" stroke-opacity=".11" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>
+
+  <!-- 岗位选择：公文包 / 岗位清单 / 工牌 / 成长箭头 / 星星菱形 -->
+  <svg class="view-bg" id="bgPositions" viewBox="0 0 1440 900" preserveAspectRatio="xMinYMin slice" fill="none" aria-hidden="true" hidden>
+    <circle cx="40" cy="-20" r="520" fill="url(#shGlow)"/>
+    <path d="M -30 140 C 230 250 400 120 620 230 C 850 345 930 560 1150 650 C 1280 700 1370 790 1480 890"
+          stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5" stroke-dasharray="1 15" stroke-linecap="round"/>
+
+    <!-- 左上角：大公文包（出血贴边） -->
+    <g transform="rotate(-7 170 170)">
+      <path d="M 118 108 v -34 a 22 22 0 0 1 22 -22 h 72 a 22 22 0 0 1 22 22 v 34"
+            stroke="var(--primary)" stroke-opacity=".16" stroke-width="3" stroke-linecap="round"/>
+      <rect x="-40" y="106" width="330" height="190" rx="32" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".16" stroke-width="2.5"/>
+      <path d="M -40 168 h 330" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2.5"/>
+      <rect x="100" y="152" width="50" height="32" rx="9" fill="var(--primary)" fill-opacity=".13" stroke="var(--primary)" stroke-opacity=".16" stroke-width="2"/>
+    </g>
+
+    <!-- 顶部右侧：岗位清单卡片 -->
+    <g transform="rotate(8 1130 170)">
+      <rect x="1056" y="72" width="152" height="196" rx="26" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".14" stroke-width="2.5"/>
+      <path d="M 1082 114 l 9 9 16 -18" stroke="var(--primary)" stroke-opacity=".18" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="1118" y="106" width="60" height="9" rx="4.5" fill="var(--primary)" fill-opacity=".11"/>
+      <path d="M 1082 156 l 9 9 16 -18" stroke="var(--primary)" stroke-opacity=".15" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="1118" y="148" width="48" height="9" rx="4.5" fill="var(--primary)" fill-opacity=".09"/>
+      <path d="M 1082 198 l 9 9 16 -18" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="1118" y="190" width="38" height="9" rx="4.5" fill="var(--primary)" fill-opacity=".07"/>
+    </g>
+
+    <!-- 左侧：竖长圆角方块出血 + 上升箭头 -->
+    <rect x="-84" y="250" width="152" height="340" rx="54" transform="rotate(-6 0 420)"
+          fill="url(#shGradB)" stroke="var(--primary)" stroke-opacity=".08" stroke-width="2.5"/>
+    <g transform="translate(36 382) rotate(6)" stroke="var(--primary)" stroke-opacity=".15" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 8 92 V 12 M 8 12 l -16 20 M 8 12 l 16 20"/>
+    </g>
+
+    <!-- 右侧：工牌 -->
+    <g transform="rotate(-9 1346 420)">
+      <rect x="1280" y="330" width="136" height="180" rx="24" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5"/>
+      <rect x="1314" y="354" width="68" height="68" rx="18" fill="var(--primary)" fill-opacity=".08" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2"/>
+      <rect x="1312" y="442" width="72" height="9" rx="4.5" fill="var(--primary)" fill-opacity=".10"/>
+      <rect x="1324" y="462" width="48" height="8" rx="4" fill="var(--primary)" fill-opacity=".07"/>
+    </g>
+
+    <!-- 底部左侧：大圆角方块出血 -->
+    <rect x="-130" y="700" width="390" height="330" rx="90" transform="rotate(-14 55 855)"
+          fill="url(#shGradB)" stroke="var(--primary)" stroke-opacity=".07" stroke-width="2.5"/>
+    <!-- 底部中左：成长柱状图 + 箭头 -->
+    <g transform="translate(506 760)" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="0" y="52" width="24" height="52" rx="7" fill="var(--primary)" fill-opacity=".08" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2"/>
+      <rect x="40" y="30" width="24" height="74" rx="7" fill="var(--primary)" fill-opacity=".10" stroke="var(--primary)" stroke-opacity=".14" stroke-width="2"/>
+      <rect x="80" y="6" width="24" height="98" rx="7" fill="var(--primary)" fill-opacity=".12" stroke="var(--primary)" stroke-opacity=".15" stroke-width="2"/>
+      <path d="M 2 40 L 50 16 L 118 -12" stroke="var(--primary-dark)" stroke-opacity=".16" stroke-width="3"/>
+      <path d="M 102 -16 L 118 -12 L 112 4" stroke="var(--primary-dark)" stroke-opacity=".16" stroke-width="3"/>
+    </g>
+    <!-- 底部中右：菱形 / 星形 -->
+    <rect x="990" y="768" width="68" height="68" rx="14" transform="rotate(45 1024 802)"
+          fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2"/>
+    <path d="M 1178 772 l 11 26 28 3 -21 19 6 28 -24 -15 -25 15 7 -28 -21 -19 28 -3 z"
+          fill="var(--primary)" fill-opacity=".08" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2.5" stroke-linejoin="round"/>
+    <!-- 右下：圆角方块出血 -->
+    <rect x="1300" y="720" width="300" height="300" rx="74" transform="rotate(16 1450 870)"
+          fill="url(#shGradC)" stroke="var(--primary)" stroke-opacity=".08" stroke-width="2.5"/>
+    <!-- 小十字点缀 -->
+    <path d="M 640 130 v 22 M 629 141 h 22" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M 968 62 v 18 M 959 71 h 18" stroke="var(--primary)" stroke-opacity=".11" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M 470 690 v 20 M 460 700 h 20" stroke="var(--primary)" stroke-opacity=".11" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>
+
+  <!-- 历史报告：成绩图表卡片 / 时钟 / 奖章 / 奖杯 / 星星菱形 -->
+  <svg class="view-bg" id="bgHistory" viewBox="0 0 1440 900" preserveAspectRatio="xMinYMin slice" fill="none" aria-hidden="true" hidden>
+    <circle cx="40" cy="-20" r="520" fill="url(#shGlow)"/>
+    <path d="M -30 150 C 250 270 380 110 610 220 C 830 325 930 540 1140 620 C 1270 672 1370 770 1480 885"
+          stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5" stroke-dasharray="1 15" stroke-linecap="round"/>
+
+    <!-- 左上角：大成绩卡片（出血贴边） -->
+    <g transform="rotate(-6 140 160)">
+      <rect x="-54" y="40" width="324" height="234" rx="30" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".15" stroke-width="2.5"/>
+      <rect x="-12" y="74" width="94" height="11" rx="5.5" fill="var(--primary)" fill-opacity=".11"/>
+      <rect x="16" y="178" width="24" height="52" rx="7" fill="var(--primary)" fill-opacity=".09" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2"/>
+      <rect x="56" y="154" width="24" height="76" rx="7" fill="var(--primary)" fill-opacity=".11" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2"/>
+      <rect x="96" y="132" width="24" height="98" rx="7" fill="var(--primary)" fill-opacity=".13" stroke="var(--primary)" stroke-opacity=".14" stroke-width="2"/>
+      <rect x="136" y="110" width="24" height="120" rx="7" fill="var(--primary)" fill-opacity=".15" stroke="var(--primary)" stroke-opacity=".15" stroke-width="2"/>
+      <path d="M 16 162 L 68 128 L 108 138 L 162 94" stroke="var(--primary-dark)" stroke-opacity=".17" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M 146 90 L 162 94 L 158 110" stroke="var(--primary-dark)" stroke-opacity=".17" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- 顶部右侧：圆角方形时钟 -->
+    <g transform="rotate(7 1150 160)">
+      <rect x="1084" y="96" width="132" height="132" rx="36" fill="url(#shGradC)" stroke="var(--primary)" stroke-opacity=".15" stroke-width="2.5"/>
+      <path d="M 1150 124 v 38 l 26 14" stroke="var(--primary)" stroke-opacity=".19" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- 左侧：竖长圆角方块出血 -->
+    <rect x="-84" y="250" width="152" height="360" rx="54" transform="rotate(-6 0 430)"
+          fill="url(#shGradB)" stroke="var(--primary)" stroke-opacity=".08" stroke-width="2.5"/>
+    <!-- 左下：四角星 -->
+    <path d="M 84 572 l 7 20 20 7 -20 7 -7 20 -7 -20 -20 -7 20 -7 z" fill="var(--primary)" fill-opacity=".11"/>
+
+    <!-- 右侧：奖章 -->
+    <g transform="rotate(-8 1346 404)">
+      <rect x="1290" y="326" width="116" height="116" rx="30" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".14" stroke-width="2.5"/>
+      <path d="M 1348 346 l 10 22 24 3 -18 16 5 24 -21 -12 -21 12 5 -24 -18 -16 24 -3 z"
+            fill="var(--primary)" fill-opacity=".10" stroke="var(--primary)" stroke-opacity=".15" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M 1326 444 l -16 46 20 -10 10 18 10 -42" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M 1370 444 l 16 46 -20 -10 -10 18 -10 -42" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5" stroke-linejoin="round"/>
+    </g>
+
+    <!-- 底部左侧：大圆角方块出血 -->
+    <rect x="-130" y="700" width="390" height="330" rx="90" transform="rotate(-14 55 855)"
+          fill="url(#shGradB)" stroke="var(--primary)" stroke-opacity=".07" stroke-width="2.5"/>
+    <!-- 底部中左：奖杯线稿 -->
+    <g transform="translate(520 754)" stroke="var(--primary)" stroke-opacity=".15" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 10 4 h 64 v 34 a 32 32 0 0 1 -64 0 z" fill="url(#shGradA)"/>
+      <path d="M 10 12 h -14 a 16 16 0 0 0 16 26"/>
+      <path d="M 74 12 h 14 a 16 16 0 0 1 -16 26"/>
+      <path d="M 42 70 v 18 M 22 94 h 40"/>
+    </g>
+    <!-- 底部中右：菱形 / 星形 -->
+    <rect x="766" y="768" width="68" height="68" rx="14" transform="rotate(45 800 802)"
+          fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2"/>
+    <path d="M 986 770 l 11 26 28 3 -21 19 6 28 -24 -15 -25 15 7 -28 -21 -19 28 -3 z"
+          fill="var(--primary)" fill-opacity=".08" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2.5" stroke-linejoin="round"/>
+    <!-- 右下：圆角方块出血 -->
+    <rect x="1300" y="720" width="300" height="300" rx="74" transform="rotate(16 1450 870)"
+          fill="url(#shGradC)" stroke="var(--primary)" stroke-opacity=".08" stroke-width="2.5"/>
+    <!-- 小十字点缀 -->
+    <path d="M 640 130 v 22 M 629 141 h 22" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M 1000 60 v 18 M 991 69 h 18" stroke="var(--primary)" stroke-opacity=".11" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M 380 700 v 20 M 370 710 h 20" stroke="var(--primary)" stroke-opacity=".11" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>
+
+  <!-- 简历匹配：简历纸张 / 放大镜 / 铅笔 / 勾选徽章 / 星星菱形 -->
+  <svg class="view-bg" id="bgMatch" viewBox="0 0 1440 900" preserveAspectRatio="xMinYMin slice" fill="none" aria-hidden="true" hidden>
+    <circle cx="40" cy="-20" r="520" fill="url(#shGlow)"/>
+    <path d="M -30 150 C 250 270 380 110 610 220 C 830 325 930 540 1140 620 C 1270 672 1370 770 1480 885"
+          stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5" stroke-dasharray="1 15" stroke-linecap="round"/>
+
+    <!-- 左上角：大简历纸张（出血贴边） -->
+    <g transform="rotate(-5 130 190)">
+      <rect x="-56" y="46" width="300" height="340" rx="30" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".15" stroke-width="2.5"/>
+      <rect x="-12" y="92" width="64" height="64" rx="18" fill="var(--primary)" fill-opacity=".08" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2"/>
+      <rect x="68" y="98" width="96" height="12" rx="6" fill="var(--primary)" fill-opacity=".12"/>
+      <rect x="68" y="124" width="66" height="10" rx="5" fill="var(--primary)" fill-opacity=".08"/>
+      <rect x="-12" y="190" width="196" height="10" rx="5" fill="var(--primary)" fill-opacity=".10"/>
+      <rect x="-12" y="216" width="168" height="10" rx="5" fill="var(--primary)" fill-opacity=".08"/>
+      <rect x="-12" y="242" width="188" height="10" rx="5" fill="var(--primary)" fill-opacity=".07"/>
+      <rect x="-12" y="268" width="132" height="10" rx="5" fill="var(--primary)" fill-opacity=".06"/>
+      <rect x="-12" y="312" width="72" height="24" rx="12" fill="var(--primary)" fill-opacity=".09"/>
+      <rect x="70" y="312" width="54" height="24" rx="12" fill="var(--primary)" fill-opacity=".07"/>
+    </g>
+
+    <!-- 顶部右侧：放大镜 -->
+    <g transform="rotate(10 1150 170)">
+      <circle cx="1140" cy="156" r="58" fill="url(#shGradC)" stroke="var(--primary)" stroke-opacity=".16" stroke-width="3"/>
+      <path d="M 1184 200 l 40 40" stroke="var(--primary)" stroke-opacity=".18" stroke-width="7" stroke-linecap="round"/>
+      <path d="M 1120 158 l 14 14 28 -30" stroke="var(--primary)" stroke-opacity=".19" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- 左侧：竖长圆角方块出血 -->
+    <rect x="-84" y="250" width="152" height="360" rx="54" transform="rotate(-6 0 430)"
+          fill="url(#shGradB)" stroke="var(--primary)" stroke-opacity=".08" stroke-width="2.5"/>
+    <!-- 左下：四角星 -->
+    <path d="M 84 572 l 7 20 20 7 -20 7 -7 20 -7 -20 -20 -7 20 -7 z" fill="var(--primary)" fill-opacity=".11"/>
+
+    <!-- 右侧：铅笔 -->
+    <g transform="translate(1356 350) rotate(32)">
+      <rect x="-17" y="0" width="34" height="128" rx="8" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".14" stroke-width="2.5"/>
+      <path d="M -17 128 h 34 l -17 34 z" fill="var(--primary)" fill-opacity=".08" stroke="var(--primary)" stroke-opacity=".14" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M -17 30 h 34" stroke="var(--primary)" stroke-opacity=".11" stroke-width="2.5"/>
+    </g>
+
+    <!-- 底部左侧：大圆角方块出血 -->
+    <rect x="-130" y="700" width="390" height="330" rx="90" transform="rotate(-14 55 855)"
+          fill="url(#shGradB)" stroke="var(--primary)" stroke-opacity=".07" stroke-width="2.5"/>
+    <!-- 底部中左：勾选徽章 -->
+    <g transform="translate(512 752) rotate(-8)">
+      <rect x="0" y="0" width="104" height="104" rx="28" fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".15" stroke-width="2.5"/>
+      <path d="M 30 52 l 16 16 30 -34" stroke="var(--primary)" stroke-opacity=".20" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <!-- 底部中右：菱形 / 星形 -->
+    <rect x="766" y="768" width="68" height="68" rx="14" transform="rotate(45 800 802)"
+          fill="url(#shGradA)" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2"/>
+    <path d="M 986 770 l 11 26 28 3 -21 19 6 28 -24 -15 -25 15 7 -28 -21 -19 28 -3 z"
+          fill="var(--primary)" fill-opacity=".08" stroke="var(--primary)" stroke-opacity=".12" stroke-width="2.5" stroke-linejoin="round"/>
+    <!-- 右下：圆角方块出血 -->
+    <rect x="1300" y="720" width="300" height="300" rx="74" transform="rotate(16 1450 870)"
+          fill="url(#shGradC)" stroke="var(--primary)" stroke-opacity=".08" stroke-width="2.5"/>
+    <!-- 小十字点缀 -->
+    <path d="M 640 130 v 22 M 629 141 h 22" stroke="var(--primary)" stroke-opacity=".13" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M 1000 60 v 18 M 991 69 h 18" stroke="var(--primary)" stroke-opacity=".11" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M 380 700 v 20 M 370 710 h 20" stroke="var(--primary)" stroke-opacity=".11" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>
 
   <!-- ---------------- 顶部栏 ---------------- -->
   <header class="app-header">
@@ -22,67 +301,142 @@
         AI 模拟面试
         <span class="brand-tag">大学生面试能力训练</span>
       </div>
-      <!-- 服务状态条：T-C-02 接入 getPing() 后按 llm_ok 切换 is-ok / is-warn / is-error -->
-      <div class="status-bar" id="statusBar">
-        <span class="dot"></span>
-        <span id="statusText">正在检查服务…</span>
+      <div class="header-right">
+        <div class="status-bar" id="statusBar">
+          <span class="dot"></span>
+          <span id="statusText">正在检查服务…</span>
+        </div>
       </div>
     </div>
   </header>
 
   <main class="container">
 
-    <!-- ---------------- 标题区 ---------------- -->
-    <section class="hero">
-      <h1>选一个岗位，开始模拟面试</h1>
-      <p>AI 会根据你的回答判断是否追问，结束后生成四维能力评分报告。</p>
+    <!-- ================= 模式选择视图（默认） ================= -->
+    <section id="modeView">
+
+      <div class="hero hero-home">
+        <div class="hero-copy">
+          <span class="hero-badge">v2.0 · 全新改版</span>
+          <h1>你好呀，想练点什么？</h1>
+          <p>选一个模式开始吧。第一次来？右下角的齿轮里随时能找到使用说明。</p>
+        </div>
+        <div class="hero-mascot" aria-hidden="true">
+          <svg viewBox="0 0 160 160" class="mascot-svg">
+            <path d="M30 62 L36 18 L70 46 Z" fill="var(--cat-body)"/>
+            <path d="M130 62 L124 18 L90 46 Z" fill="var(--cat-body)"/>
+            <path d="M38 55 L41 30 L59 47 Z" fill="var(--cat-inner)"/>
+            <path d="M122 55 L119 30 L101 47 Z" fill="var(--cat-inner)"/>
+            <ellipse cx="80" cy="90" rx="58" ry="52" fill="var(--cat-body)"/>
+            <g class="cat-eye">
+              <ellipse cx="59" cy="84" rx="15" ry="17" fill="#fff"/>
+              <circle cx="62" cy="87" r="9" fill="var(--cat-eye)"/>
+              <circle cx="59" cy="83" r="3" fill="#fff"/>
+            </g>
+            <g class="cat-eye">
+              <ellipse cx="101" cy="84" rx="15" ry="17" fill="#fff"/>
+              <circle cx="98" cy="87" r="9" fill="var(--cat-eye)"/>
+              <circle cx="95" cy="83" r="3" fill="#fff"/>
+            </g>
+            <ellipse cx="45" cy="103" rx="10" ry="6" fill="var(--cat-cheek)"/>
+            <ellipse cx="115" cy="103" rx="10" ry="6" fill="var(--cat-cheek)"/>
+            <path d="M73 101 L80 107 L87 101 Z" fill="var(--cat-cheek)"/>
+            <path d="M80 107 Q80 114 73 112 M80 107 Q80 114 87 112" fill="none" stroke="var(--cat-eye)" stroke-width="2" stroke-linecap="round"/>
+            <line x1="30" y1="98" x2="52" y2="101" stroke="var(--cat-eye)" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="30" y1="108" x2="52" y2="107" stroke="var(--cat-eye)" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="130" y1="98" x2="108" y2="101" stroke="var(--cat-eye)" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="130" y1="108" x2="108" y2="107" stroke="var(--cat-eye)" stroke-width="1.6" stroke-linecap="round"/>
+            <ellipse cx="126" cy="130" rx="16" ry="12" fill="var(--cat-body)"/>
+            <ellipse cx="126" cy="139" rx="7" ry="4" fill="var(--cat-inner)"/>
+          </svg>
+          <span class="mascot-name">小面 · 你的面试搭子</span>
+        </div>
+      </div>
+
+      <div class="mode-grid">
+        <button class="mode-card is-primary" type="button" data-action="start">
+          <span class="mode-icon">✎</span>
+          <span class="mode-title">开始面试</span>
+          <span class="mode-desc">选岗位、AI 追问、出评分报告</span>
+          <span class="mode-arrow">→</span>
+        </button>
+        <button class="mode-card" type="button" data-action="history">
+          <span class="mode-icon">▤</span>
+          <span class="mode-title">历史报告</span>
+          <span class="mode-desc">回看以前的成绩和点评</span>
+          <span class="mode-arrow">→</span>
+        </button>
+        <button class="mode-card" type="button" data-action="match">
+          <span class="mode-icon">◎</span>
+          <span class="mode-title">简历匹配</span>
+          <span class="mode-desc">贴简历，推荐适合的岗位</span>
+          <span class="mode-arrow">→</span>
+        </button>
+      </div>
+
+      <section class="recent-section" id="recentSection" hidden>
+        <h2>最近一次面试</h2>
+        <div id="recentCard"></div>
+      </section>
+
     </section>
 
-    <!-- ---------------- 岗位卡（T-C-02 改为由接口渲染） ---------------- -->
-    <section class="position-grid" id="positionGrid">
+    <!-- ================= 岗位选择视图（点"开始面试"后显示） ================= -->
+    <section id="positionsView" hidden>
 
-      <!-- 岗位一：Java 后端开发 -->
-      <article class="position-card" data-position-id="java-backend">
-        <h2>Java 后端开发</h2>
-        <p class="desc">面向校招 Java 后端岗位的模拟面试，覆盖集合、并发、JVM 与常用框架。</p>
-        <ul class="focus-list">
-          <li>Java 基础</li>
-          <li>并发与线程池</li>
-          <li>JVM</li>
-          <li>Spring</li>
-          <li>MySQL</li>
-          <li>Redis</li>
-          <li>系统设计</li>
-        </ul>
-        <button class="btn btn-primary" type="button">开始模拟面试</button>
-      </article>
-
-      <!-- 岗位二：Web 前端开发 -->
-      <article class="position-card" data-position-id="web-frontend">
-        <h2>Web 前端开发</h2>
-        <p class="desc">面向校招 Web 前端岗位的模拟面试，覆盖语言核心、浏览器原理与工程化。</p>
-        <ul class="focus-list">
-          <li>HTML/CSS</li>
-          <li>JavaScript 核心</li>
-          <li>浏览器渲染</li>
-          <li>网络与缓存</li>
-          <li>框架原理</li>
-          <li>工程化</li>
-        </ul>
-        <button class="btn btn-primary" type="button">开始模拟面试</button>
-      </article>
-
+      <button class="back-btn" id="backBtn" type="button">← 返回主菜单</button>
+      <div class="hero">
+        <h1>选一个岗位</h1>
+        <p>AI 会针对岗位提问，根据你的回答决定是否追问。</p>
+      </div>
+      <section class="position-grid" id="positionGrid"></section>
+      <p class="empty-tip" id="emptyTip" hidden>暂无可用岗位，请联系管理员</p>
     </section>
 
-    <!-- 空态：接口返回 positions 为空数组时显示（T-C-02 接管） -->
-    <p class="empty-tip" id="emptyTip" hidden>暂无可用岗位，请联系管理员</p>
+    <!-- ================= 历史报告视图 ================= -->
+    <section id="historyView" hidden>
+
+      <button class="back-btn" id="historyBackBtn" type="button">← 返回首页</button>
+      <div class="hero">
+        <h1>历史报告</h1>
+        <p>点任意一条，可以查看那场的完整成绩和点评。</p>
+      </div>
+      <div id="historyList" class="history-list"></div>
+      <p class="empty-tip" id="historyEmpty" hidden>还没有面试记录，先去面一场吧。</p>
+    </section>
+
+    <!-- ================= 简历匹配视图 ================= -->
+    <section id="matchView" hidden>
+
+      <button class="back-btn" id="matchBackBtn" type="button">← 返回主菜单</button>
+      <div class="hero">
+        <h1>简历匹配</h1>
+        <p>粘贴文字，或直接导入简历图片 / 文件，我判断你更适合哪个岗位。</p>
+      </div>
+      <div class="resume-import" id="resumeImport">
+        <span class="import-label">不想手打？</span>
+        <button class="btn btn-ghost" id="importImageBtn" type="button">添加图片</button>
+        <button class="btn btn-ghost" id="importFileBtn" type="button">导入文件</button>
+        <span class="import-hint" id="importHint">支持 jpg/png 图片、txt、pdf、docx，也可以把文件拖进输入框</span>
+        <input type="file" id="imageFileInput" accept="image/*" hidden>
+        <input type="file" id="docFileInput" accept=".txt,.md,.pdf,.docx" hidden>
+      </div>
+      <textarea id="resumeInput" class="resume-input" rows="10"
+        placeholder="例如：熟悉 Java、Spring Boot、MySQL，做过校园项目的后端接口开发，用 Redis 做过缓存……"></textarea>
+      <div class="match-actions">
+        <button class="btn btn-primary" id="matchBtn" type="button">帮我判断</button>
+        <span class="match-hint" id="matchHint"></span>
+      </div>
+      <div id="matchResult" class="match-result" hidden></div>
+    </section>
 
   </main>
 
-  <footer class="app-footer">AI 模拟面试系统 · v0.1.0</footer>
-<script src="js/mock.js"></script>
-<script src="js/api.js"></script>
-<script src="js/home.js"></script>
+  <footer class="app-footer">AI 模拟面试系统 · v2.0.0</footer>
 
+  <script src="js/mock.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/home.js"></script>
 </body>
 </html>

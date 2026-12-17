@@ -13,14 +13,20 @@ window.API = (function () {
   "use strict";
 
   /* ============================================================
-     ① 两个开关 —— 联调时只改这里
+     ① 后端地址 —— 两种打开方式自动适配，不需要手动改
+     ------------------------------------------------------------
+     情况 A：从 jar 打开（http://localhost:8080）
+             —— 前端和后端同一个地址，留空走相对路径 /api/xxx，
+                没有跨域，麦克风也能用（localhost 属于安全上下文）。
+     情况 B：用 VSCode Live Server 打开（5500 端口）做联调
+             —— 前端和后端不同端口，必须写后端完整地址。
      ============================================================ */
+  var API_BASE = (location.port === "8080")
+    ? ""
+    : "http://10.234.184.141:8080";
 
-  /* 后端基础地址。方案 P(Python/FastAPI) 用 8000；方案 J(Java/Spring) 改成 http://localhost:8080 */
-var API_BASE = "http://10.234.184.141:8080";
-
-  /* true = 用假数据（后端没上线的前 3 天）；false = 打真实后端 */
-var USE_MOCK = false;
+  /* true = 用假数据；false = 打真实后端 */
+  var USE_MOCK = false;
 
   /* 假数据也加一点延迟，好让"思考中"的加载态看得见 */
   var MOCK_DELAY = 600;
@@ -47,10 +53,25 @@ var USE_MOCK = false;
     return err;
   }
 
+  /* 单个请求的最长等待时间。
+     为什么要加：fetch 默认没有超时，后端一旦卡住（模型网络异常重试），
+     页面就会无限转圈，学生只能刷新 —— 实测出现过 22 秒的作答请求和随后的死循环。
+     40 秒覆盖最慢的「生成报告」与「语音转写」，又不至于真的无限等下去。 */
+  var REQUEST_TIMEOUT_MS = 40000;
+
   /* 基础请求：负责拼地址、校状态码、解析 JSON */
   function request(path, options) {
     var opts = options || {};
+    var controller = null;
+    var timer = null;
+    if (typeof AbortController !== "undefined") {
+      controller = new AbortController();
+      opts.signal = controller.signal;
+      timer = setTimeout(function () { controller.abort(); }, REQUEST_TIMEOUT_MS);
+    }
+
     return fetch(API_BASE + path, opts).then(function (res) {
+      if (timer) { clearTimeout(timer); }
       return res.json().catch(function () {
         /* 后端返回了非 JSON（例如网关报错页），给一个兜底对象 */
         return null;
@@ -60,12 +81,20 @@ var USE_MOCK = false;
         }
         return payload;
       });
-    }, function () {
+    }, function (err) {
+      if (timer) { clearTimeout(timer); }
+      /* 主动中止：说明等太久了，给一句人话，别让用户对着"加载中"猜 */
+      if (err && err.name === "AbortError") {
+        var timeoutError = new Error("等待后端超时（超过 " + (REQUEST_TIMEOUT_MS / 1000) + " 秒），请重试或刷新页面");
+        timeoutError.code = "TIMEOUT";
+        timeoutError.status = 0;
+        throw timeoutError;
+      }
       /* 连 catch 都没走到，说明网络层就断了（后端没启动 / 端口不对 / 被墙） */
-      var err = new Error("无法连接后端服务，请确认服务已启动");
-      err.code = "NETWORK_ERROR";
-      err.status = 0;
-      throw err;
+      var netError = new Error("无法连接后端服务，请确认服务已启动");
+      netError.code = "NETWORK_ERROR";
+      netError.status = 0;
+      throw netError;
     });
   }
 
@@ -174,7 +203,32 @@ var USE_MOCK = false;
   }
 
   /* ============================================================
-     ④ 对外暴露
+     ④ 第二版新增接口：历史记录 / 简历匹配
+     ============================================================ */
+
+  /* ⑨ 历史面试记录：GET /api/sessions?limit=20 */
+  function getSessions(limit) {
+    var n = limit == null ? 20 : limit;
+    if (USE_MOCK) {
+      return withMock(function () { return window.Mock.MOCK_SESSIONS; });
+    }
+    return request("/api/sessions?limit=" + encodeURIComponent(n), { method: "GET" });
+  }
+
+  /* ⑩ 简历匹配岗位：POST /api/match，入参 {resume_text} */
+  function matchResume(resumeText) {
+    if (USE_MOCK) {
+      return withMock(function () { return window.Mock.matchResumeSmart(resumeText); });
+    }
+    return request("/api/match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resume_text: resumeText })
+    });
+  }
+
+  /* ============================================================
+     ⑤ 对外暴露
      ============================================================ */
 
   return {
@@ -187,6 +241,8 @@ var USE_MOCK = false;
     submitAnswer: submitAnswer,
     finishInterview: finishInterview,
     getReport: getReport,
-    uploadAudio: uploadAudio
+    uploadAudio: uploadAudio,
+    getSessions: getSessions,
+    matchResume: matchResume
   };
 })();

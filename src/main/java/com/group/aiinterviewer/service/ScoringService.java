@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.group.aiinterviewer.model.AnswerRecord;
+import com.group.aiinterviewer.model.FollowUpItem;
 import com.group.aiinterviewer.model.QaHistoryItem;
 import com.group.aiinterviewer.model.Question;
 import com.group.aiinterviewer.model.Reference;
@@ -269,6 +270,15 @@ public class ScoringService {
             }
         }
 
+        // —— 文案里不许出现题目编号
+        // 模型很爱写「JB-P-008 未回答联合索引字段」「针对 JB-P-002，模拟一次压测」——
+        // 这串是数据库内部 ID，评委看到只会困惑。统一换成「第 N 题」（N 是这道题在本场的序号）。
+        // 为什么放在这里而不是只写进 prompt：prompt 约束模型并不可靠（同一份 prompt 有时听有时不听），
+        // 后处理才是硬保证。prompt 里也加了一句约束，两层一起用。
+        highlights = replaceQids(highlights, qaHistory);
+        weaknesses = replaceQids(weaknesses, qaHistory);
+        suggestions = replaceQids(suggestions, qaHistory);
+
         // —— 引用：只保留知识库里真实存在的文件（T-A-06 接入 RAG 前恒为空）
         List<Reference> references = filterReferences(root == null ? List.of() : readReferences(root));
 
@@ -303,11 +313,17 @@ public class ScoringService {
     /**
      * 把会话里的作答记录按"题目"聚合成契约的 qa_history。
      *
-     * <p>为什么聚合：契约里一条记录只有一个 {@code answer} 和一个 {@code follow_ups} 数组，
-     * 说明它是"一问一条"。而会话里存的是"一次提交一条"（一道题追问 2 次会有 3 条记录）。
-     * 合并规则：answer 用换行把多轮回答连起来；追问问题去重后按顺序进 follow_ups；
-     * 任意一轮放弃就算这道题 abandoned。这样 answered_count 就等于"答过几道题"，
-     * 与前端进度条的 index/total 口径一致。</p>
+     * <p>为什么聚合：契约里一条记录按"题目"出，而会话里存的是"一次提交一条"
+     * （一道题追问 2 次会有 3 条记录）。合并规则：</p>
+     * <ul>
+     *   <li>{@code answer} = 学生对原题的首轮回答；</li>
+     *   <li>{@code follow_ups} = 每次追问的问题 + 学生对它的回答（{@link FollowUpItem} 对象）。
+     *       追问是第 i 条记录上问出去的，它的回答就是同题第 i+1 条记录的 answer；
+     *       如果学生没答就直接结束，answer 记空串。追问问题去重，保留第一次出现；</li>
+     *   <li>任意一轮放弃就算这道题 abandoned。</li>
+     * </ul>
+     * <p>这样 answered_count 等于"答过几道题"，与前端进度条的 index/total 口径一致；
+     * 报告页也能成对显示"追问 → 回答"。</p>
      *
      * @param session 会话
      * @return 聚合后的问答记录（按首次出现顺序）
@@ -325,26 +341,24 @@ public class ScoringService {
         for (Map.Entry<String, List<AnswerRecord>> entry : grouped.entrySet()) {
             List<AnswerRecord> records = entry.getValue();
             String questionText = records.get(0).getQuestion() == null ? "" : records.get(0).getQuestion();
+            String firstAnswer = records.get(0).getAnswer() == null ? "" : records.get(0).getAnswer().trim();
 
-            StringBuilder mergedAnswer = new StringBuilder();
-            List<String> followUps = new ArrayList<>();
+            List<FollowUpItem> followUps = new ArrayList<>();
+            Set<String> seenFollowUps = new HashSet<>();
             boolean abandoned = false;
-            for (AnswerRecord record : records) {
-                String answer = record.getAnswer() == null ? "" : record.getAnswer().trim();
-                if (!answer.isEmpty()) {
-                    if (mergedAnswer.length() > 0) {
-                        mergedAnswer.append('\n');
-                    }
-                    mergedAnswer.append(answer);
-                }
-                for (String followUp : record.getFollowUps()) {
-                    if (followUp != null && !followUp.isBlank() && !followUps.contains(followUp.trim())) {
-                        followUps.add(followUp.trim());
-                    }
-                }
+            for (int i = 0; i < records.size(); i++) {
+                AnswerRecord record = records.get(i);
                 abandoned = abandoned || record.isAbandoned();
+                for (String followUp : record.getFollowUps()) {
+                    String question = followUp == null ? "" : followUp.trim();
+                    if (question.isEmpty() || !seenFollowUps.add(question)) {
+                        continue;
+                    }
+                    String answer = i + 1 < records.size() ? records.get(i + 1).getAnswer() : "";
+                    followUps.add(new FollowUpItem(question, answer == null ? "" : answer.trim()));
+                }
             }
-            items.add(new QaHistoryItem(entry.getKey(), questionText, mergedAnswer.toString(), followUps, abandoned));
+            items.add(new QaHistoryItem(entry.getKey(), questionText, firstAnswer, followUps, abandoned));
         }
         return items;
     }
@@ -362,7 +376,11 @@ public class ScoringService {
      */
     ReportScores computeRuleScores(String positionId, List<QaHistoryItem> qaHistory) {
         double correctness = mapHitRateToScore(keyPointHitRate(qaHistory));
-        double depth = mapAnswerLengthToScore(averageAnswerLength(qaHistory));
+        double lengthScore = mapAnswerLengthToScore(averageAnswerLength(qaHistory));
+        // depth = 字数分 × 0.5 + 内容正确性分 × 0.5：
+        // 只看字数会把"抄题注水"判成高深度；和正确性各占一半后，意思是"答得长且答得对，深度才高"。
+        // 两个例子：抄题凑 300 字（字数 4.5、正确性 1.5）→ 3.0；精炼答对 50 字（字数 2.2、正确性 4.2）→ 3.2。
+        double depth = 0.5 * lengthScore + 0.5 * correctness;
         double logic = mapStructureCountToScore(countStructureMarkers(qaHistory));
         double focusScore = mapHitRateToScore(focusHitRate(positionId, qaHistory));
 
@@ -380,9 +398,9 @@ public class ScoringService {
     /**
      * 计算 key_points 命中率。
      *
-     * <p>命中判定：把要点按"与/和//／/空格/、"切成关键词，学生回答里出现任意一个关键词就算命中。
-     * 为什么宽松：规则版只是兜底，宁可给学生一个偏高一点的分，也不要因为判分粗糙把
-     * "其实答得不错"的学生打成 1 分；模型正常时这条路径根本不会用到。</p>
+     * <p>命中判定统一走 {@link #keyPointHit}（关键词堆与完整句子两种写法都兼容），
+     * 学生回答命中一条要点就算一条。为什么宽松：规则版只是兜底，宁可给学生一个偏高一点的分，
+     * 也不要因为判分粗糙把"其实答得不错"的学生打成 1 分；模型正常时这条路径根本不会用到。</p>
      *
      * @param qaHistory 问答记录
      * @return 命中率 0~1；没有可判定的要点时返回 0
@@ -397,7 +415,7 @@ public class ScoringService {
             }
             for (String keyPoint : question.keyPoints()) {
                 total++;
-                if (containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+                if (keyPointHit(item.fullAnswerText(), keyPoint)) {
                     hit++;
                 }
             }
@@ -421,7 +439,7 @@ public class ScoringService {
         }
         StringBuilder allAnswers = new StringBuilder();
         for (QaHistoryItem item : qaHistory) {
-            allAnswers.append(item.answer()).append('\n');
+            allAnswers.append(item.fullAnswerText()).append('\n');
         }
         String text = allAnswers.toString();
 
@@ -444,7 +462,7 @@ public class ScoringService {
         int total = 0;
         int count = 0;
         for (QaHistoryItem item : qaHistory) {
-            String answer = item.answer() == null ? "" : item.answer();
+            String answer = item.fullAnswerText();
             total += answer.length();
             count++;
         }
@@ -460,7 +478,7 @@ public class ScoringService {
     private int countStructureMarkers(List<QaHistoryItem> qaHistory) {
         int count = 0;
         for (QaHistoryItem item : qaHistory) {
-            String answer = item.answer() == null ? "" : item.answer();
+            String answer = item.fullAnswerText();
             for (String word : STRUCTURE_WORDS) {
                 count += countOccurrences(answer, word);
             }
@@ -498,7 +516,9 @@ public class ScoringService {
     }
 
     /**
-     * 平均字数 → 深度分（按组长定的区间表）。
+     * 平均字数 → 字数分（按组长定的区间表）。
+     *
+     * <p>不直接当深度分：它只是 depth 的一半，另一半是内容正确性，见 {@link #computeRuleScores}。</p>
      *
      * @param averageLength 平均字数
      * @return 分数
@@ -530,6 +550,56 @@ public class ScoringService {
     }
 
     /**
+     * 把文案里的题目编号（如 {@code JB-P-008}）换成「第 N 题」。
+     *
+     * <p><b>解决什么问题</b>：模型经常在 weakness / suggestion 里直接写题目 id，
+     * 例如「JB-P-008 未回答联合索引具体字段及顺序」「针对 JB-P-002，模拟一次压测」。
+     * 这串是题库里的内部编号，评委和用户都看不懂，出现在报告里像是没做完的功能。</p>
+     *
+     * <p><b>为什么用正则兜底而不是只改 prompt</b>：模型对「不要输出编号」这种约束遵守得不稳定，
+     * 同一份 prompt 有时听、有时不听。后处理是确定性保证：只要文案里出现编号就一定被替换。</p>
+     *
+     * <p><b>换成正则不加 {@code \b}</b>：Java 的 {@code \b} 依赖 {@code \w}，
+     * 而中文在 Unicode 下也算 {@code \w}，所以「针对JB-P-008」里中英文之间<b>没有</b>词边界，
+     * 加了 {@code \b} 反而匹配不到。直接匹配 {@code (JB|FE|TD|DA)-[TPBS]-数字} 更可靠。
+     * 四个前缀缺一不可：扩岗位后新岗位题号是 TD（测试开发）/ DA（数据开发），
+     * 漏掉任何一个，那个岗位的报告就会把内部编号原样露给学生。</p>
+     *
+     * <p>查不到对应序号的（模型编造的 id）替换成「这道题」，读起来仍然通顺。</p>
+     *
+     * @param lines     文案列表（亮点 / 不足 / 建议）
+     * @param qaHistory 问答记录，用来建立「编号 → 第几题」的映射
+     * @return 替换后的新列表（不修改入参）
+     */
+    List<String> replaceQids(List<String> lines, List<QaHistoryItem> qaHistory) {
+        if (lines == null || lines.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Integer> orderOfQid = new LinkedHashMap<>();
+        for (int i = 0; i < qaHistory.size(); i++) {
+            orderOfQid.put(qaHistory.get(i).qid(), i + 1);
+        }
+
+        Pattern qidPattern = Pattern.compile("(JB|FE|TD|DA)-[TPBS]-\\d{3}");
+        List<String> cleaned = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            if (line == null || line.isBlank()) {
+                continue;
+            }
+            Matcher matcher = qidPattern.matcher(line);
+            StringBuilder buffer = new StringBuilder();
+            while (matcher.find()) {
+                Integer order = orderOfQid.get(matcher.group());
+                String replacement = order == null ? "这道题" : "第 " + order + " 题";
+                matcher.appendReplacement(buffer, Matcher.quoteReplacement(replacement));
+            }
+            matcher.appendTail(buffer);
+            cleaned.add(buffer.toString());
+        }
+        return cleaned;
+    }
+
+    /**
      * 规则版亮点：<b>只引用事实，不下评价判断</b>（不能写"方向是对的"）。
      *
      * <p>为什么不能写"方向是对的"：降级报告里 correctness 是按要点命中率算出来的。
@@ -544,7 +614,7 @@ public class ScoringService {
     private List<String> ruleHighlights(List<QaHistoryItem> qaHistory) {
         List<String> highlights = new ArrayList<>();
         for (QaHistoryItem item : qaHistory) {
-            if (item.abandoned() || item.answer() == null || item.answer().length() < 20) {
+            if (item.abandoned() || item.fullAnswerText().length() < 20) {
                 continue;
             }
             highlights.add(buildRuleHighlight(item));
@@ -561,7 +631,7 @@ public class ScoringService {
     /**
      * 生成单条规则版亮点：按"这道题命中了几个要点"分两档措辞。
      *
-     * <p>命中判定用的是 {@link #containsAnyKeyword} + {@link #tokenize}，
+     * <p>命中判定用的是 {@link #keyPointHit}，
      * 与 {@link #ruleWeaknesses} / {@link #computeRuleScores} 是同一套口径，
      * 保证三处说法的依据一致。</p>
      *
@@ -570,7 +640,7 @@ public class ScoringService {
      */
     private String buildRuleHighlight(QaHistoryItem item) {
         String questionBrief = abbreviate(item.question(), 14);
-        String answerBrief = abbreviate(item.answer(), 18);
+        String answerBrief = abbreviate(item.fullAnswerText(), 18);
 
         Question question = questionBankService.findById(item.qid()).orElse(null);
         if (question == null || question.keyPoints().isEmpty()) {
@@ -581,7 +651,7 @@ public class ScoringService {
         List<String> hit = new ArrayList<>();
         List<String> missed = new ArrayList<>();
         for (String keyPoint : question.keyPoints()) {
-            if (containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+            if (keyPointHit(item.fullAnswerText(), keyPoint)) {
                 hit.add(keyPoint);
             } else {
                 missed.add(keyPoint);
@@ -639,7 +709,7 @@ public class ScoringService {
             if (item.abandoned()) {
                 continue;
             }
-            int length = item.answer() == null ? 0 : item.answer().length();
+            int length = item.fullAnswerText().length();
             if (length < 50) {
                 weaknesses.add("「" + abbreviate(item.question(), 14) + "」这题你只答了 " + length + " 字，缺少具体实现或例子。");
                 if (weaknesses.size() >= MAX_LIST_ITEMS) {
@@ -656,7 +726,7 @@ public class ScoringService {
             }
             List<String> missed = new ArrayList<>();
             for (String keyPoint : question.keyPoints()) {
-                if (!containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+                if (!keyPointHit(item.fullAnswerText(), keyPoint)) {
                     missed.add(keyPoint);
                 }
                 if (missed.size() >= 2) {
@@ -699,7 +769,7 @@ public class ScoringService {
                 continue;
             }
             for (String keyPoint : question.keyPoints()) {
-                if (!containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+                if (!keyPointHit(item.fullAnswerText(), keyPoint)) {
                     suggestions.add(buildRuleSuggestion(keyPoint, patternIndex));
                     patternIndex++;
                     break;
@@ -909,7 +979,7 @@ public class ScoringService {
         }
         Set<String> answerFragments = new HashSet<>();
         for (QaHistoryItem item : qaHistory) {
-            String answer = item.answer() == null ? "" : item.answer();
+            String answer = item.fullAnswerText();
             for (int i = 0; i + EVIDENCE_MIN_LENGTH <= answer.length(); i++) {
                 answerFragments.add(answer.substring(i, i + EVIDENCE_MIN_LENGTH));
             }
@@ -1056,10 +1126,15 @@ public class ScoringService {
                 // 把题库里的判分要点给模型看，打分才有依据（否则模型只能凭感觉）
                 history.append("  评分参考要点：").append(String.join(" / ", question.keyPoints())).append('\n');
             }
-            history.append("  学生回答：").append(item.answer() == null || item.answer().isBlank() ? "（未作答）" : item.answer())
+            history.append("  学生回答：")
+                    .append(item.answer() == null || item.answer().isBlank() ? "（未作答）" : item.answer())
                     .append('\n');
-            if (!item.followUps().isEmpty()) {
-                history.append("  追问：").append(String.join(" / ", item.followUps())).append('\n');
+            for (FollowUpItem followUp : item.followUps()) {
+                history.append("  追问：").append(followUp.question()).append('\n');
+                history.append("  追问回答：")
+                        .append(followUp.answer() == null || followUp.answer().isBlank()
+                                ? "（未作答）" : followUp.answer())
+                        .append('\n');
             }
             if (item.abandoned()) {
                 history.append("  （本题判定为放弃作答）").append('\n');
@@ -1105,10 +1180,10 @@ public class ScoringService {
             }
         }
         for (QaHistoryItem item : qaHistory) {
-            if (item.abandoned() || item.answer() == null || item.answer().isBlank()) {
+            if (item.abandoned() || item.fullAnswerText().isBlank()) {
                 continue;
             }
-            String answer = item.answer().trim();
+            String answer = item.fullAnswerText().trim();
             query.append(answer.length() <= QUERY_ANSWER_CHARS
                     ? answer
                     : answer.substring(0, QUERY_ANSWER_CHARS)).append(' ');
@@ -1161,6 +1236,60 @@ public class ScoringService {
             }
         }
         return false;
+    }
+
+    /** 整句要点在规则兜底里的滑窗长度：连续 4 个字出现在回答里就算提到这条要点。 */
+    private static final int KEY_POINT_NGRAM_LENGTH = 4;
+
+    /**
+     * 判断学生回答是否命中了某条 key_point（只用于模型不可用时的规则兜底）。
+     *
+     * <p>兼容两种要点写法：</p>
+     * <ul>
+     *   <li><b>关键词堆</b>（旧写法，如"线程安全 / 扩容机制"）：按分隔符切词，任意一个词出现就算命中；</li>
+     *   <li><b>完整句子</b>（新写法，6~20 字的句子，如"复合索引必须从最左列开始匹配才能用"）：
+     *       要求整句一字不差地出现在回答里几乎不可能（学生会换说法），所以改成拿句子的
+     *       4 字连续片段去比，回答里出现任意一段就算提到这条要点。</li>
+     * </ul>
+     *
+     * <p>为什么不做得更严格：规则版只是兜底，宁可略松也别把认真作答的人判成 1.5 分；
+     * 模型恢复后就走模型评分，不再经过这里。</p>
+     *
+     * @param answer   学生回答
+     * @param keyPoint 一条得分要点
+     * @return true 表示命中
+     */
+    static boolean keyPointHit(String answer, String keyPoint) {
+        if (answer == null || answer.isBlank() || keyPoint == null || keyPoint.isBlank()) {
+            return false;
+        }
+        // 旧写法：按分隔符切出的词/短语命中任意一个即可
+        if (containsAnyKeyword(answer, tokenize(keyPoint))) {
+            return true;
+        }
+        // 新写法：完整句子按 4 字滑窗比；忽略空白和大小写（"MySQL" 与 "mysql" 算同一个词）
+        String normalizedAnswer = normalizeForMatch(answer);
+        String normalizedPoint = normalizeForMatch(keyPoint);
+        if (normalizedPoint.length() < KEY_POINT_NGRAM_LENGTH) {
+            return false;
+        }
+        for (int start = 0; start + KEY_POINT_NGRAM_LENGTH <= normalizedPoint.length(); start++) {
+            if (normalizedAnswer.contains(
+                    normalizedPoint.substring(start, start + KEY_POINT_NGRAM_LENGTH))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 规则比对用的归一化：去掉所有空白并统一小写（中文不受影响）。
+     *
+     * @param text 文本
+     * @return 归一化后的文本
+     */
+    private static String normalizeForMatch(String text) {
+        return text.replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
     }
 
     /**
