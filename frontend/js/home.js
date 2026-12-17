@@ -159,18 +159,31 @@
   var MAX_RESUME = 2000;
 
   function renderMatchResult(d) {
+    /* 后端在简历与技术岗都不匹配时返回 matched=false / recommended 空串。
+       这时根本没有任何岗位：不显示"推荐岗位"、岗位名、匹配度、备选，
+       也不给"用这个岗位面试"按钮——否则点了会创建出没有对应题库的会话。 */
+    var notMatched = (d.matched === false) || !d.recommended;
+
+    if (notMatched) {
+      matchResult.hidden = false;
+      matchResult.innerHTML =
+        '<div class="match-card">' +
+          '<p class="match-label">匹配结果</p>' +
+          '<h2 class="match-position match-position--none">暂无合适的岗位</h2>' +
+          '<p class="match-hint">简历中未检测到相关技术经历，先回首页挑个岗位练练手吧～</p>' +
+        '</div>';
+      return;
+    }
+
     var pct = Math.round((d.confidence == null ? 0 : d.confidence) * 100);
     var alts = (d.alternatives || []).map(function (a) {
       return '<li><strong>' + esc(a.position_name) + '</strong>' + esc(a.reason) + '</li>';
     }).join("");
-    /* 后端在简历与技术岗都不匹配时会返回 matched=false / recommended 空串（"暂不合适"）。
-       这种情况不能再给"用这个岗位面试"按钮，否则点了会创建出没有对应题库的会话。 */
-    var notMatched = (d.matched === false) || !d.recommended;
 
     matchResult.hidden = false;
     matchResult.innerHTML =
       '<div class="match-card">' +
-        '<p class="match-label">' + (notMatched ? '匹配结果' : '推荐岗位') + '</p>' +
+        '<p class="match-label">推荐岗位</p>' +
         '<h2 class="match-position">' + esc(d.position_name) + '</h2>' +
         '<p class="match-reason">' + esc(d.reason) + '</p>' +
         '<div class="match-conf">' +
@@ -180,9 +193,7 @@
         (alts
           ? '<div class="match-alt"><p>也可以考虑：</p><ul>' + alts + '</ul></div>'
           : '') +
-        (notMatched
-          ? '<p class="match-hint">可以先回首页挑一个岗位练练手，积累一些项目经验后再来匹配～</p>'
-          : '<button class="btn btn-primary" id="matchStartBtn" type="button">用这个岗位面试</button>') +
+        '<button class="btn btn-primary" id="matchStartBtn" type="button">用这个岗位面试</button>' +
       '</div>';
 
     var startBtn = document.getElementById("matchStartBtn");

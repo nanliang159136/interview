@@ -218,7 +218,7 @@ window.API = (function () {
   /* ⑩ 简历匹配岗位：POST /api/match，入参 {resume_text} */
   function matchResume(resumeText) {
     if (USE_MOCK) {
-      return withMock(function () { return window.Mock.MOCK_MATCH; });
+      return withMock(function () { return window.Mock.matchResumeSmart(resumeText); });
     }
     return request("/api/match", {
       method: "POST",

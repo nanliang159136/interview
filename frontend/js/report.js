@@ -112,6 +112,11 @@
         var ans = item.abandoned ? "（放弃作答）" : (item.answer || "（未作答）");
         var fus = Array.isArray(item.follow_ups) ? item.follow_ups : [];
         var fuHtml = fus.map(function (f) {
+          /* 兼容旧缓存报告：follow_ups 曾是字符串数组（只有追问问题、无回答）。
+             新报告是 { question, answer } 对象。两种都能显示，避免追问回顾为空。 */
+          if (typeof f === "string") {
+            return "<p><strong>追问：</strong>" + esc(f) + "</p>";
+          }
           var fq = f.question || f.follow_up_text || "";
           var fa = f.answer || "";
           return "<p><strong>追问：</strong>" + esc(fq) + "</p><p><strong>回答：</strong>" + esc(fa) + "</p>";
