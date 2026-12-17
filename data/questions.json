@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-12",
+  "updated_at": "2026-12-15",
   "questions": [
     {
       "id": "JB-T-001",
@@ -11,16 +11,16 @@
         "集合"
       ],
       "difficulty": 2,
-      "question": "说说 HashMap 在 JDK8 里的底层结构，以及它是怎么扩容的？",
+      "question": "说说 HashMap 在 JDK8 里的底层结构是怎样的？",
       "key_points": [
-        "数组加链表 结构",
-        "冲突 红黑树",
-        "默认容量 16",
-        "负载因子 0.75",
-        "扩容 两倍 12"
+        "底层是数组加链表结构",
+        "冲突多时转成红黑树",
+        "默认初始容量为16",
+        "负载因子默认0.75",
+        "扩容时容量变为两倍"
       ],
       "follow_ups": [
-        "为什么链表转红黑树的阈值是 8？",
+        "HashMap 是怎么扩容的？",
         "HashMap 和 Hashtable 有什么区别？"
       ],
       "good_answer": "HashMap 底层是一个数组，数组每个位置叫桶，放 key 的时候先算 hash 再定位到桶。如果两个 key 落到同一个桶就形成链表，链表节点超过 8 个、并且数组容量大于 64 时会转成红黑树，避免查询退化。默认初始容量是 16，负载因子 0.75，也就是用到 12 个就开始扩容。扩容时容量变成原来的两倍，每个节点重新算位置，要么留在原下标，要么移到原下标加旧容量的位置。我平时会注意给它设初始容量，减少扩容次数。"
@@ -36,11 +36,11 @@
       "difficulty": 1,
       "question": "ArrayList 和 LinkedList 的主要区别是什么，实际项目里怎么选？",
       "key_points": [
-        "ArrayList 数组",
-        "LinkedList 链表",
-        "ArrayList",
-        "LinkedList",
-        "ArrayList"
+        "ArrayList底层是数组",
+        "LinkedList底层是链表",
+        "按下标访问数组更快",
+        "频繁头插链表更合适",
+        "多数场景优先选ArrayList"
       ],
       "follow_ups": [
         "ArrayList 扩容会带来什么开销？"
@@ -57,11 +57,11 @@
       "difficulty": 2,
       "question": "Java 里 == 和 equals 有什么区别，hashCode 为什么要一起重写？",
       "key_points": [
-        "比较 基本值 地址",
-        "equals 比较 地址",
-        "String 重写 equals",
-        "对象 hashCode",
-        "重写 HashMap"
+        "==比较基本值或地址",
+        "equals默认比较地址",
+        "String重写了equals",
+        "hashCode相同不一定相等",
+        "equals与hashCode须一起重写"
       ],
       "follow_ups": [
         "为什么重写 equals 必须重写 hashCode？"
@@ -78,11 +78,11 @@
       "difficulty": 1,
       "question": "String、StringBuilder 和 StringBuffer 有什么区别？",
       "key_points": [
-        "String 内容 不可变",
-        "StringBuilder 非线程安全",
-        "StringBuffer 同步",
-        "拼接 Builder",
-        "编译期 常量 优化"
+        "String对象内容不可变",
+        "频繁拼接应改用Builder",
+        "Builder可变但非线程安全",
+        "StringBuffer方法带同步",
+        "常量拼接编译期会优化"
       ],
       "follow_ups": [
         "为什么 String 设计成不可变？"
@@ -100,11 +100,11 @@
       "difficulty": 2,
       "question": "接口和抽象类有什么区别，你在项目里怎么选？",
       "key_points": [
-        "接口 行为规范",
-        "抽象类 模板 共性",
-        "Java8 接口 默认方法",
-        "单继承 Java8",
-        "接口 多实现"
+        "接口定义行为能力规范",
+        "抽象类可放公共实现",
+        "类只能单继承多实现",
+        "接口从Java8起有默认方法",
+        "需要复用代码选抽象类"
       ],
       "follow_ups": [
         "Java8 的默认方法解决了什么问题？"
@@ -122,11 +122,11 @@
       "difficulty": 2,
       "question": "Java 的异常体系是怎么划分的，受检异常和非受检异常有什么区别？",
       "key_points": [
-        "Throwable 顶层 父类",
-        "Error Exception",
-        "Exception 受检 非受检",
-        "RuntimeException 非受检",
-        "受检异常 声明 捕获"
+        "Throwable是顶层父类",
+        "Error程序一般不处理",
+        "受检异常编译期强制处理",
+        "运行时异常不强制捕获",
+        "受检异常需声明或捕获"
       ],
       "follow_ups": [
         "finally 里 return 会覆盖 try 的返回值吗？"
@@ -143,11 +143,11 @@
       "difficulty": 2,
       "question": "ThreadPoolExecutor 的核心参数有哪些，分别起什么作用？",
       "key_points": [
-        "核心线程数 corePoolSize",
-        "maximumPoolSize 上限",
-        "任务队列 workQueue",
-        "线程 存活时间",
-        "拒绝策略 handler"
+        "corePoolSize是核心线程数",
+        "最大线程数由参数限制",
+        "任务队列存放待执行任务",
+        "空闲线程超时会被回收",
+        "拒绝策略处理过载任务"
       ],
       "follow_ups": [
         "任务提交后的执行流程是怎样的？"
@@ -161,14 +161,14 @@
       "tags": [
         "并发与线程池"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "synchronized 和 ReentrantLock 有什么区别？",
       "key_points": [
-        "synchronized 关键字",
-        "ReentrantLock",
-        "Lock 手动释放",
-        "ReentrantLock 公平锁",
-        "Condition 队列"
+        "synchronized是JVM关键字",
+        "ReentrantLock需手动释放",
+        "新版本synchronized已优化",
+        "ReentrantLock支持公平锁",
+        "Lock可绑定多个条件队列"
       ],
       "follow_ups": [
         "什么是可重入锁？"
@@ -185,11 +185,11 @@
       "difficulty": 2,
       "question": "volatile 关键字的作用是什么，它能保证原子性吗？",
       "key_points": [
-        "变量 可见性",
-        "指令重排 单例 工作内存",
-        "复合操作 原子性",
-        "内存屏障 状态标志",
-        "状态标志 内存屏障"
+        "volatile保证变量可见性",
+        "能禁止特定指令重排序",
+        "不保证复合操作原子性",
+        "底层靠内存屏障实现",
+        "常用于状态标志位"
       ],
       "follow_ups": [
         "i++ 为什么不是原子操作？"
@@ -206,11 +206,11 @@
       "difficulty": 3,
       "question": "AQS 大概是怎么工作的，CAS 又是什么？",
       "key_points": [
-        "AQS 同步状态 state",
-        "CLH 队列",
-        "CAS 比较并交换",
-        "CAS 无锁",
-        "CAS ABA"
+        "AQS是同步器的公共骨架",
+        "内部用state记录同步状态",
+        "抢不到锁的线程会排队",
+        "CAS比较并交换是原子操作",
+        "CAS可能出现ABA问题"
       ],
       "follow_ups": [
         "ABA 问题怎么解决？"
@@ -224,14 +224,14 @@
       "tags": [
         "并发与线程池"
       ],
-      "difficulty": 2,
+      "difficulty": 1,
       "question": "Java 线程有哪些状态，线程和进程有什么区别？",
       "key_points": [
-        "新建 就绪 运行",
-        "阻塞 等待 超时等待",
-        "TERMINATED 终止",
-        "进程 资源分配 单位",
-        "线程 CPU 调度 单位"
+        "Java线程有六种状态",
+        "阻塞态在等待锁资源",
+        "等待态需其他线程唤醒",
+        "进程是资源分配单位",
+        "线程是CPU调度单位"
       ],
       "follow_ups": [
         "sleep 和 wait 有什么区别？"
@@ -248,11 +248,11 @@
       "difficulty": 3,
       "question": "ThreadLocal 的原理是什么，为什么可能内存泄漏？",
       "key_points": [
-        "线程 独立副本",
-        "ThreadLocalMap",
-        "key 弱引用",
-        "value 强引用",
-        "remove"
+        "为每个线程保存独立副本",
+        "每个线程持有一个Map",
+        "键是弱引用会被回收",
+        "值被强引用可能泄漏",
+        "用完必须调用remove清理"
       ],
       "follow_ups": [
         "为什么 key 设计成弱引用？"
@@ -269,11 +269,11 @@
       "difficulty": 2,
       "question": "JVM 运行时数据区主要有哪些部分，哪些是线程私有的？",
       "key_points": [
-        "对象实例 数组 方法区",
-        "虚拟机栈 栈帧",
-        "方法区 对象实例",
-        "程序计数器 线程私有",
-        "本地方法栈 native"
+        "堆存放对象实例和数组",
+        "堆是线程共享的区域",
+        "虚拟机栈保存栈帧",
+        "程序计数器线程私有",
+        "方法区JDK8后叫元空间"
       ],
       "follow_ups": [
         "哪些区域会发生 OutOfMemoryError？"
@@ -288,15 +288,16 @@
         "JVM"
       ],
       "difficulty": 2,
-      "question": "JVM 怎么判断一个对象可以被回收？GC Roots 有哪些？",
+      "question": "JVM 怎么判断一个对象可以被回收？",
       "key_points": [
-        "可达性分析 GC",
-        "GC Roots",
-        "不可达 对象 回收",
-        "GC Roots",
-        "变量 GC Roots"
+        "主流用可达性分析算法",
+        "从GC Roots出发遍历引用",
+        "不可达的对象才会被回收",
+        "栈中局部变量可作根节点",
+        "静态变量引用可作根节点"
       ],
       "follow_ups": [
+        "GC Roots 主要包括哪些对象？",
         "引用计数法为什么不被 Java 采用？"
       ],
       "good_answer": "主流用的是可达性分析。从一组叫 GC Roots 的对象出发往下遍历引用链，能被走到的对象就是存活的，走不到的就标记为可回收。GC Roots 主要包括虚拟机栈里局部变量引用的对象、方法区静态变量和常量引用的对象、本地方法栈里 JNI 引用的对象。早期有个引用计数法，给对象数被引用次数，归零就回收，但它解决不了循环引用，两个对象互相引用就永远回收不掉，所以 Java 没用它。另外不可达不等于立刻回收，还要看 finalize 有没有自救的机会，不过这个方法现在基本不推荐用了。"
@@ -311,11 +312,11 @@
       "difficulty": 2,
       "question": "什么是双亲委派模型，它有什么好处？",
       "key_points": [
-        "父加载器 启动类加载器",
-        "类加载 父加载器",
-        "全局唯一 双亲委派",
-        "安全 java.lang.String",
-        "重写 loadClass"
+        "先委托父加载器尝试加载",
+        "父加载失败才自己加载",
+        "保证类全局只有一份",
+        "防止核心类库被篡改",
+        "可重写loadClass打破规则"
       ],
       "follow_ups": [
         "JDBC 是怎么破坏双亲委派的？"
@@ -332,11 +333,11 @@
       "difficulty": 2,
       "question": "Spring 的 IOC 和 DI 是什么意思，有什么好处？",
       "key_points": [
-        "IOC 控制反转",
-        "对象创建 容器",
-        "DI 依赖注入",
-        "组件 IOC 控制反转",
-        "setter 注入"
+        "IOC把对象创建交给容器",
+        "DI指容器注入依赖对象",
+        "能显著降低组件耦合度",
+        "构造器注入更为推荐",
+        "容器负责管理Bean生命周期"
       ],
       "follow_ups": [
         "构造器注入和 setter 注入怎么选？"
@@ -350,14 +351,14 @@
       "tags": [
         "Spring"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "Spring AOP 用来解决什么问题，底层是怎么实现的？",
       "key_points": [
-        "横切关注点 AOP",
-        "日志 事务 权限",
-        "动态代理 代理 接口",
-        "接口 JDK 代理",
-        "接口 CGLIB 代理"
+        "处理日志事务等横切逻辑",
+        "把公共逻辑抽成切面",
+        "底层依靠动态代理实现",
+        "有接口用JDK动态代理",
+        "无接口用CGLIB代理"
       ],
       "follow_ups": [
         "为什么同类内部方法调用事务会失效？"
@@ -374,16 +375,17 @@
       "difficulty": 3,
       "question": "Spring Boot 的自动配置原理是什么？",
       "key_points": [
-        "AutoConfiguration",
-        "spring.factories",
-        "条件注解按需",
-        "ConditionalOnClass",
-        "exclude"
+        "自动配置入口是启动类注解",
+        "新机制读imports配置文件",
+        "老版本走spring.factories",
+        "条件注解决定配置是否生效",
+        "exclude可排除指定配置"
       ],
       "follow_ups": [
-        "怎么自己写一个 starter？"
+        "怎么自己写一个 starter？",
+        "老项目里的 spring.factories 和新机制有什么区别？"
       ],
-      "good_answer": "核心是启动类上的 @EnableAutoConfiguration，它会通过 SpringFactoriesLoader 去读 META-INF/spring.factories 里配置的自动配置类。这些配置类上挂了很多条件注解，比如 @ConditionalOnClass类路径里有没有某个类、@ConditionalOnMissingBean 判断容器里有没有用户自己定义的 Bean，满足条件才生效。这样我们引入一个依赖，相关配置就自动配好了，想覆盖就自己定义同名 Bean。"
+      "good_answer": "核心是启动类的 @EnableAutoConfiguration。它从 META-INF 下的 AutoConfiguration.imports 文件读取自动配置类，这是 2.7 之后的新机制，老版本才走 spring.factories。配置类上挂条件注解，@ConditionalOnClass 判断类路径有没有某个类，@ConditionalOnMissingBean 判断有无自定义 Bean，满足才生效。这样引入依赖就自动配好，想覆盖就自定义 Bean，也可用 exclude 排除。"
     },
     {
       "id": "JB-T-019",
@@ -392,14 +394,14 @@
       "tags": [
         "MySQL"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "MySQL 索引失效的常见场景有哪些？",
       "key_points": [
-        "最左前缀 索引 a",
-        "索引 最左前缀 b",
-        "类型转换 varchar",
-        "like 类型转换",
-        "or 索引 优化"
+        "违反最左前缀会导致失效",
+        "索引列使用函数会失效",
+        "隐式类型转换导致失效",
+        "like以百分号开头失效",
+        "or连接无索引列会失效"
       ],
       "follow_ups": [
         "怎么用 EXPLAIN 判断索引有没有生效？"
@@ -417,11 +419,11 @@
       "difficulty": 2,
       "question": "缓存穿透、缓存击穿和缓存雪崩分别是什么，怎么解决？",
       "key_points": [
-        "穿透 数据 缓存",
-        "击穿 key",
-        "雪崩 key",
-        "穿透 布隆过滤器",
-        "雪崩 过期时间"
+        "穿透是查根本不存在的数据",
+        "击穿是热点key突然过期",
+        "雪崩是大量key同时过期",
+        "穿透可用布隆过滤器拦截",
+        "雪崩要打散过期时间"
       ],
       "follow_ups": [
         "布隆过滤器为什么会有误判？"
@@ -436,14 +438,14 @@
         "Java 基础",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "挑一个你做过的项目，讲讲它解决了什么问题、你负责哪一块？",
       "key_points": [
-        "项目背景 职责 成果",
-        "职责 接口 数据",
-        "具体模块 提交 技术选型",
-        "具体模块 Spring",
-        "技术选型 Boot"
+        "先说明项目背景和目标",
+        "职责边界要讲清楚",
+        "挑一个具体模块展开",
+        "成果尽量可量化",
+        "技术选型要给出理由"
       ],
       "follow_ups": [
         "这个项目如果重做，你会改进哪里？"
@@ -458,14 +460,14 @@
         "并发与线程池",
         "项目经历"
       ],
-      "difficulty": 3,
-      "question": "你的项目里有没有用到并发或线程池？具体怎么用的？",
+      "difficulty": 2,
+      "question": "你的项目里是怎么用并发或线程池的？",
       "key_points": [
-        "通知 线程池 线程",
-        "线程 同步 异步",
-        "核心线程数 CPU",
-        "线程安全 日志 Atomic",
-        "监控 队列 拒绝策略"
+        "说明具体并发使用场景",
+        "线程池参数要讲依据",
+        "任务拆分方式说得清",
+        "处理过线程安全问题",
+        "有监控和降级兜底"
       ],
       "follow_ups": [
         "线程池参数你是怎么确定的？"
@@ -480,14 +482,14 @@
         "Redis",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "你项目里 Redis 都用在了哪些地方，遇到过什么问题？",
       "key_points": [
-        "缓存 数据 token",
-        "数据 结构 接口",
-        "缓存 一致性",
-        "幂等 标记 hash",
-        "监控 key 过期时间"
+        "列举真实的Redis使用场景",
+        "数据结构选型要有理由",
+        "处理过缓存一致性问题",
+        "踩过的坑要有解决办法",
+        "设置了过期和监控"
       ],
       "follow_ups": [
         "缓存和数据库不一致你们怎么处理？"
@@ -505,11 +507,11 @@
       "difficulty": 3,
       "question": "讲一次你做过的 SQL 或索引优化，效果怎么样？",
       "key_points": [
-        "慢查询 日志 SQL",
-        "EXPLAIN",
-        "定位 索引 列表",
-        "方案 慢查询 EXPLAIN",
-        "优化 数据 接口"
+        "用慢查询日志发现问题",
+        "用EXPLAIN分析执行计划",
+        "定位到索引缺失问题",
+        "说明具体的修改方案",
+        "给出优化前后数据对比"
       ],
       "follow_ups": [
         "加索引一定会变快吗？"
@@ -524,14 +526,14 @@
         "Spring",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "你在项目里怎么用 Spring 组织代码的，分层是怎么分的？",
       "key_points": [
-        "controller",
-        "service",
-        "mapper 数据",
-        "DTO VO 结构",
-        "事务 service"
+        "Controller只处理请求响应",
+        "Service承载业务逻辑",
+        "Mapper只负责数据访问",
+        "实体和DTO要分开",
+        "事务注解加在Service层"
       ],
       "follow_ups": [
         "DTO 和实体为什么要分开？"
@@ -546,14 +548,14 @@
         "系统设计",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "讲讲你设计过的一个接口，怎么考虑幂等和参数校验？",
       "key_points": [
-        "接口 参数校验 声明",
-        "参数校验 接口 错误码",
-        "幂等 方案 数据",
-        "错误码 幂等 Redis",
-        "安全 限流 权限"
+        "先说明接口的业务用途",
+        "参数校验用注解声明",
+        "幂等靠请求号去重实现",
+        "错误码定义清晰可读",
+        "做了鉴权和防篡改"
       ],
       "follow_ups": [
         "防重复提交除了前端禁用按钮还能怎么做？"
@@ -571,11 +573,11 @@
       "difficulty": 3,
       "question": "项目上线后你是怎么排查线上问题的，用过哪些手段？",
       "key_points": [
-        "日志 定位 id",
-        "id 日志 定位",
-        "监控 接口 数据",
-        "环境 复现 堆栈",
-        "回归 监控 资源"
+        "先用日志定位异常请求",
+        "用链路ID串联上下游",
+        "结合监控指标判断",
+        "尽量在测试环境复现",
+        "修复后补回归测试"
       ],
       "follow_ups": [
         "如果问题在线上才能复现怎么办？"
@@ -590,14 +592,14 @@
         "Java 基础",
         "项目经历"
       ],
-      "difficulty": 3,
-      "question": "你们项目写单元测试吗？一般测哪些内容？",
+      "difficulty": 2,
+      "question": "你们项目里的单元测试一般覆盖哪些内容？",
       "key_points": [
-        "service 状态",
-        "JUnit Mockito",
-        "Mock 断言 JUnit",
-        "断言 assertEquals",
-        "构建 私有方法"
+        "重点覆盖核心业务逻辑",
+        "用JUnit编写测试用例",
+        "用Mock隔离外部依赖",
+        "断言边界和异常条件",
+        "接入构建自动执行"
       ],
       "follow_ups": [
         "私有方法要不要单独测试？"
@@ -616,11 +618,11 @@
       "difficulty": 3,
       "question": "你们项目怎么做限流或者防刷的？",
       "key_points": [
-        "接口 方案 Redis",
-        "Redis ip",
-        "时间窗口 key",
-        "超限 时间窗口 incr",
-        "白名单 切面 实例"
+        "说明要防刷的具体场景",
+        "用Redis计数实现限流",
+        "设定合理时间窗口",
+        "超限直接返回提示",
+        "有白名单兜底机制"
       ],
       "follow_ups": [
         "分布式场景下为什么不用单机计数器？"
@@ -635,14 +637,14 @@
         "系统设计",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "你的项目里怎么处理异常和统一返回格式的？",
       "key_points": [
-        "结构 code message",
-        "结构 data 接口",
-        "全局异常 捕获 日志",
-        "错误码 catch",
-        "日志 error"
+        "定义统一返回结构",
+        "区分业务异常和系统异常",
+        "用全局异常处理器兜底",
+        "错误码含义清晰",
+        "日志按级别记录"
       ],
       "follow_ups": [
         "为什么不建议把异常堆栈直接返回前端？"
@@ -657,14 +659,14 @@
         "系统设计",
         "场景题"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "上线后某个接口突然变慢，你会怎么一步步排查？",
       "key_points": [
-        "接口 监控 CPU",
-        "监控 日志 线程池",
-        "SQL 索引 EXPLAIN",
-        "队列 数据 日志",
-        "定位 限流 回滚"
+        "先确认影响范围",
+        "查看监控和日志",
+        "分析慢SQL或外部调用",
+        "对比最近的改动",
+        "先止损再定位根因"
       ],
       "follow_ups": [
         "如果暂时定位不到原因怎么办？"
@@ -683,11 +685,11 @@
       "difficulty": 3,
       "question": "如果让你实现一个秒杀功能，怎么防止超卖？",
       "key_points": [
-        "线程 方案 限流",
-        "Redis Lua",
-        "数据 条件更新",
-        "限流 Redis",
-        "异步 数据 实例"
+        "库存判断扣减必须原子",
+        "用Redis原子扣减库存",
+        "数据库用条件更新",
+        "入口做限流和排队",
+        "有定时对账兜底"
       ],
       "follow_ups": [
         "为什么只在代码里判断库存会超卖？"
@@ -703,14 +705,14 @@
         "MySQL",
         "场景题"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "缓存和数据库的数据不一致了，你会怎么处理？",
       "key_points": [
-        "key 路径 数据",
-        "删除缓存 缓存 强一致",
-        "缓存 分布式锁",
-        "删除失败重试",
-        "定时对账兜底"
+        "先确认不一致的范围",
+        "分析读写顺序问题",
+        "先更新数据库再删缓存",
+        "删除失败要有重试",
+        "定时对账做兜底"
       ],
       "follow_ups": [
         "为什么是删缓存而不是更新缓存？"
@@ -728,11 +730,11 @@
       "difficulty": 3,
       "question": "线上服务突然 OOM 了，你会怎么定位？",
       "key_points": [
-        "dump OOM",
-        "日志 dump MAT",
-        "JVM 日志 对象",
-        "对象 集合 数据",
-        "监控 Java heap"
+        "配置OOM时自动dump快照",
+        "先看错误日志判断类型",
+        "用MAT分析堆快照",
+        "找到占用最多的对象",
+        "修复后补上告警监控"
       ],
       "follow_ups": [
         "堆溢出和栈溢出怎么区分？"
@@ -750,11 +752,11 @@
       "difficulty": 3,
       "question": "让你设计一个短链接系统，你会考虑哪些点？",
       "key_points": [
-        "id 62 哈希",
-        "数据 Redis",
-        "缓存 301 302",
-        "301 302 重定向",
-        "缓存 重定向 浏览器"
+        "短码要保证全局唯一",
+        "存储长短链接映射关系",
+        "热点短链放缓存",
+        "301和302要按需求选",
+        "考虑过期时间和统计"
       ],
       "follow_ups": [
         "短码生成怎么保证不重复？"
@@ -769,14 +771,14 @@
         "系统设计",
         "场景题"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "如果让你把一个单体项目拆成微服务，你会怎么拆？",
       "key_points": [
-        "数据 同步 HTTP",
-        "数据 服务隔离",
-        "同步 异步 RPC",
-        "注册发现 配置中心",
-        "分布式 事务"
+        "按业务边界划分服务",
+        "每个服务独立数据库",
+        "同步调用和异步解耦",
+        "配套注册发现和配置中心",
+        "分布式事务要有方案"
       ],
       "follow_ups": [
         "拆完带来了哪些新问题？"
@@ -795,11 +797,11 @@
       "difficulty": 1,
       "question": "和队友在技术方案上有分歧时，你一般怎么处理？",
       "key_points": [
-        "对方 方案 分歧",
-        "需求 验证 demo",
-        "数据 验证 团队",
-        "团队 数据 协作",
-        "对方 需求 讨论对事"
+        "先听完对方的理由",
+        "讨论回到需求本身",
+        "用小实验验证方案",
+        "尊重团队最终决定",
+        "全程就事论事不情绪化"
       ],
       "follow_ups": [
         "如果最后证明你的方案更好呢？"
@@ -818,11 +820,11 @@
       "difficulty": 1,
       "question": "讲一次你从零学会一项新技术的经历？",
       "key_points": [
-        "学习 Spring",
-        "学习 路径 Boot",
-        "Servlet 路径",
-        "IOC 自动配置",
-        "总结 接口 数据"
+        "说明学习起因",
+        "列出清晰的学习路径",
+        "动手做小项目验证",
+        "遇到问题主动查资料",
+        "输出笔记沉淀总结"
       ],
       "follow_ups": [
         "怎么判断自己是真学会了？"
@@ -841,11 +843,11 @@
       "difficulty": 1,
       "question": "讲一次项目遇到困难或进度落后的经历，你怎么应对的？",
       "key_points": [
-        "接口 同步 优先级",
-        "主动 优化 接口文档",
-        "优先级 early",
-        "求助 及时向他",
-        "求助 说明最终"
+        "说明困难的具体情况",
+        "主动暴露问题不硬扛",
+        "拆解任务按优先级排",
+        "及时求助组长和组员",
+        "交代最终处理结果"
       ],
       "follow_ups": [
         "如果重来一次你会提前做什么？"
@@ -864,11 +866,11 @@
       "difficulty": 1,
       "question": "你把一个技术点讲给完全不懂的同学听，会怎么讲？",
       "key_points": [
-        "对方 缓存 先了解对",
-        "对方 从生活类",
-        "先讲是什么再",
-        "避免堆砌术语",
-        "对方 确认对方"
+        "先了解对方的基础",
+        "用生活类比帮助理解",
+        "先讲是什么再讲为什么",
+        "避免堆砌专业术语",
+        "确认对方真的听懂"
       ],
       "follow_ups": [
         "对方还是没听懂怎么办？"
@@ -884,15 +886,16 @@
         "HTML 语义化"
       ],
       "difficulty": 1,
-      "question": "HTML 语义化标签有什么好处？常见的语义标签有哪些？",
+      "question": "HTML 语义化标签有什么好处？",
       "key_points": [
-        "屏幕阅读器 SEO",
-        "SEO 抓取",
-        "结构 标签 div",
-        "header nav main",
-        "div 结构 屏幕阅读器"
+        "语义化让页面结构更清晰",
+        "屏幕阅读器能识别结构",
+        "对搜索引擎抓取更友好",
+        "常见标签有header和nav",
+        "不要用div堆砌全部结构"
       ],
       "follow_ups": [
+        "常见的语义化标签有哪些？",
         "section 和 div 有什么区别？"
       ],
       "good_answer": "语义化就是用能表达含义的标签来写结构，而不是通篇 div。好处主要有三点：一是对无障碍友好，屏幕阅读器能根据标签读出结构；二是对 SEO 友好，搜索引擎更容易理解页面重点；三是代码可读性好，别人一眼能看懂区块作用。常见标签有 header、nav、main、article、section、aside、footer 这些。我用它的原则是能表达含义就用语义标签，纯粹做样式容器再用 div，不为了语义化硬套标签。"
@@ -908,11 +911,11 @@
       "difficulty": 1,
       "question": "CSS 盒模型是什么，标准盒模型和 IE 盒模型有什么区别？",
       "key_points": [
-        "内容 内边距 边框 外边距 组成",
-        "width 内容",
-        "IE 内边距 边框",
-        "box sizing",
-        "border box"
+        "盒模型含内容内边距边框外边距",
+        "标准模式width只算内容",
+        "边框盒模式width含内边距和边框",
+        "用box-sizing切换两种模式",
+        "实际开发多用border-box"
       ],
       "follow_ups": [
         "box-sizing 有哪些取值？"
@@ -930,16 +933,16 @@
       "difficulty": 2,
       "question": "让一个元素水平垂直居中，你知道哪些方式？",
       "key_points": [
-        "flex justify 居中",
-        "定位 transform",
-        "定位 margin",
-        "grid place items",
-        "行内 line height"
+        "flex配合两个对齐属性最简便",
+        "绝对定位加transform可居中",
+        "绝对定位配合负margin也行",
+        "grid用place-items即可居中",
+        "单行文字可让行高等于容器高"
       ],
       "follow_ups": [
         "绝对定位居中为什么常用 translate 而不是负 margin？"
       ],
-      "good_answer": "常用的有几种。flex 最简单，父元素设 display flex，再加 justify-content center 和 align-items center。grid 也很简洁，父元素 display grid 加 place-items center。绝对定位的做法是子元素 top 和 left 各 50%，再用 transform translate 负 50% 把自己拉回来。老一点的写法是用负 margin，但要知道自身尺寸。单行文字垂直居中可以让 line-height 等于容器高"
+      "good_answer": "常用的有几种。flex 最简单，父元素设 display flex，再加 justify-content center 和 align-items center。grid 也很简洁，父元素 display grid 加 place-items center。绝对定位的做法是子元素 top 和 left 各 50%，再用 transform translate 负 50% 把自己拉回来。老一点的写法是用负 margin，但要知道自身尺寸。单行文字居中可让 line-height 等于容器高度"
     },
     {
       "id": "FE-T-004",
@@ -952,11 +955,11 @@
       "difficulty": 2,
       "question": "什么是 BFC，它能解决哪些实际问题？",
       "key_points": [
-        "块级 BFC 渲染",
-        "布局 浮动 块级",
-        "浮动 布局 margin",
-        "浮动 overflow",
-        "margin"
+        "BFC是独立的块级渲染区域",
+        "内部布局不会影响外部",
+        "浮动元素高度会被计入",
+        "可以清除浮动防止塌陷",
+        "能阻止上下margin合并"
       ],
       "follow_ups": [
         "哪些 CSS 属性可以触发 BFC？"
@@ -974,11 +977,11 @@
       "difficulty": 2,
       "question": "说说 JavaScript 里的原型和原型链？",
       "key_points": [
-        "prototype",
-        "实例 原型 new",
-        "原型链 null",
-        "原型链 null",
-        "Object.create 原型"
+        "每个函数都有prototype对象",
+        "实例通过隐式指针指向原型",
+        "属性查找会沿原型链向上",
+        "原型链的终点是null",
+        "Object.create可指定原型"
       ],
       "follow_ups": [
         "new 一个对象时发生了什么？"
@@ -994,15 +997,16 @@
         "闭包"
       ],
       "difficulty": 2,
-      "question": "什么是闭包？它有什么用途和隐患？",
+      "question": "说说 JavaScript 里的闭包是怎么回事？",
       "key_points": [
-        "外层变量 IIFE",
-        "作用域 闭包 变量",
-        "数据 私有化",
-        "定时器 var let",
-        "数据 防抖 节流"
+        "内层函数能访问外层变量",
+        "外层作用域会被保留下来",
+        "可以用来封装私有变量",
+        "循环加定时器是经典场景",
+        "滥用会增加内存占用"
       ],
       "follow_ups": [
+        "闭包有哪些典型用途？",
         "闭包为什么可能造成内存泄漏？"
       ],
       "good_answer": "闭包就是内层函数能访问外层函数的变量，即使外层函数已经执行完，这些变量依然被保留着。用途挺多，比如封装私有变量，外部只能通过暴露的方法改，改不到内部数据；还有函数柯里化、防抖节流都用到闭包。经典问题是循环里用 var 加定时器，最后都打印同一个值，用 let 或者包一层 IIFE 就能解决。隐患是被引用的外层变量不会释放，如果闭包长期不销毁就会占内存，所以不用时要及时解除引用。我理解闭包的核心就是函数和它周围的状态被一起保存了下来。"
@@ -1018,11 +1022,11 @@
       "difficulty": 2,
       "question": "JavaScript 里 this 的指向是怎么确定的？",
       "key_points": [
-        "this 对象 new",
-        "实例 call apply",
-        "new 实例",
-        "call apply bind",
-        "箭头函数 this"
+        "this在调用时才确定指向",
+        "普通调用指向全局对象",
+        "方法调用指向调用者",
+        "new调用指向新实例",
+        "箭头函数继承外层this"
       ],
       "follow_ups": [
         "箭头函数特性的 this 有什么特点？"
@@ -1037,14 +1041,14 @@
         "JavaScript 核心",
         "事件循环"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "说说浏览器的事件循环，宏任务和微任务有什么区别？",
       "key_points": [
-        "JS 线程 同步",
-        "同步 异步 线程",
-        "异步 队列 任务队列",
-        "微任务 宏任务",
-        "微任务 Promise then"
+        "JS是单线程顺序执行",
+        "同步任务先进入执行栈",
+        "异步回调放进任务队列",
+        "微任务优先于宏任务执行",
+        "Promise的then属于微任务"
       ],
       "follow_ups": [
         "setTimeout 为什么不一定准时？"
@@ -1060,18 +1064,19 @@
         "异步"
       ],
       "difficulty": 2,
-      "question": "Promise 解决了什么问题？async/await 和它是什么关系？",
+      "question": "Promise 主要解决了什么问题？",
       "key_points": [
-        "Promise 异步",
-        "Promise",
-        "状态 rejected",
-        "then catch",
-        "await async"
+        "Promise主要解决回调地狱",
+        "共有待定成功失败三态",
+        "状态改变后不能再变",
+        "then链可以串联异步步骤",
+        "catch能统一处理错误"
       ],
       "follow_ups": [
+        "async/await 和 Promise 是什么关系？",
         "Promise.all 有一个失败会怎样？"
       ],
-      "good_answer": "Promise 主要是解决回调地狱的，以前多层异步嵌套代码很难读。它Promise 有三态：pending、fulfilled、rejected，状态一旦改变就不可逆。用法是 then 链处理成功，catch 处理失败，finally 不管成败都执行。async/await 是建立在 Promise 之上的语法糖，用同步的写法写异步代码，await 会暂停函数等待 Promise 结果，可读性更好，错误处理用 try catch。注意 await 只在 async 函数里有效。"
+      "good_answer": "Promise 主要是解决回调地狱的，以前多层异步嵌套代码很难读。它有三态：pending、fulfilled、rejected，状态一旦改变就不可逆。用法是 then 链处理成功，catch 处理失败，finally 不管成败都执行，错误处理比回调统一得多。后面我也会用 async/await，它是建立在 Promise 之上的语法糖，用同步的写法写异步代码，await 会暂停函数等待 Promise 结果，可读性更好。注意 await 只在 async 函数里有效，本质还是 Promise。"
     },
     {
       "id": "FE-T-010",
@@ -1084,11 +1089,11 @@
       "difficulty": 1,
       "question": "var、let 和 const 有什么区别？",
       "key_points": [
-        "var 变量",
-        "let const 块级 作用域",
-        "const 声明",
-        "var 声明",
-        "var 变量 块级"
+        "var存在变量提升",
+        "var没有块级作用域",
+        "let和const有块级作用域",
+        "const声明必须初始化",
+        "存在暂时性死区"
       ],
       "follow_ups": [
         "const 声明对象后还能改属性吗？"
@@ -1106,11 +1111,11 @@
       "difficulty": 2,
       "question": "ES6 常用的新特性有哪些，你最常用的几个是什么？",
       "key_points": [
-        "let const",
-        "箭头函数 作用域",
-        "解构 this 模板",
-        "模板 拼接 解构",
-        "展开 模块化"
+        "let和const解决作用域",
+        "箭头函数简化写法",
+        "解构赋值方便取值",
+        "模板字符串便于拼接",
+        "模块化用import和export"
       ],
       "follow_ups": [
         "箭头函数特性不能做什么？"
@@ -1128,11 +1133,11 @@
       "difficulty": 2,
       "question": "浅拷贝和深拷贝有什么区别，怎么实现深拷贝？",
       "key_points": [
-        "引用类型 对象 展开",
-        "Object.assign",
-        "展开 JSON undefined",
-        "JSON 方案",
-        "structuredClone"
+        "浅拷贝只复制第一层",
+        "深拷贝会递归复制所有层",
+        "展开运算符属于浅拷贝",
+        "JSON方案不能处理函数",
+        "可用structuredClone方法"
       ],
       "follow_ups": [
         "JSON.parse(JSON.stringify) 有什么缺陷？"
@@ -1150,11 +1155,11 @@
       "difficulty": 2,
       "question": "从输入 URL 到页面显示，浏览器大致做了什么？",
       "key_points": [
-        "DNS 渲染 IP",
-        "TCP HTTPS",
-        "HTTP TLS",
-        "HTML CSS",
-        "布局 绘制 合成"
+        "先做DNS解析拿到IP",
+        "建立TCP和TLS连接",
+        "发送HTTP请求拿HTML",
+        "解析HTML构建DOM树",
+        "布局绘制合成后显示"
       ],
       "follow_ups": [
         "script 标签为什么会阻塞页面解析？"
@@ -1169,19 +1174,19 @@
         "浏览器渲染",
         "性能"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "重排和重绘有什么区别，怎么减少它们？",
       "key_points": [
-        "重排 布局 回流",
-        "重绘 绘制 布局",
-        "重排 重绘 浏览器",
-        "重排 重绘 DOM",
-        "重排 class"
+        "重排要重新计算布局",
+        "重绘只更新外观样式",
+        "重排一定会引起重绘",
+        "改宽高位置会触发重排",
+        "集中修改样式减少次数"
       ],
       "follow_ups": [
         "为什么动画推荐用 transform？"
       ],
-      "good_answer": "重排也叫回流，是元素几何尺寸或位置变化，浏览器要重新计算布局，代价大；重绘只是颜色、背景这类样式变化，不重新布局，代价小。重排一定会引起重绘，反过来不一定。改宽高、位置、增删 DOM 会触发重排。减少的办法：多次样式修改合并成一次，比如用 class 切换；批量操作 DOM 用 DocumentFragment；不要把读布局和写布局交替进行，会强制同步布局；动画优先用 transform 和 opacity，它们通常能跳过重排重绘，由合成线程处理。我优化时会特别留意循环里读写 DOM 交叉的情"
+      "good_answer": "重排也叫回流，是元素几何尺寸或位置变化，浏览器要重新计算布局，代价大；重绘只是颜色、背景这类样式变化，不重新布局，代价小。重排一定会引起重绘，反过来不一定。改宽高、位置、增删 DOM 会触发重排。减少的办法：多次样式修改合并成一次，比如用 class 切换；批量操作 DOM 用 DocumentFragment；不要把读布局和写布局交替进行，会强制同步布局；动画优先用 transform 和 opacity，它们通常能跳过重排重绘，由合成线程处理。我特别留意循环里读写 DOM 交叉的情况"
     },
     {
       "id": "FE-T-015",
@@ -1191,14 +1196,14 @@
         "网络与缓存",
         "HTTP"
       ],
-      "difficulty": 2,
+      "difficulty": 1,
       "question": "常见的 HTTP 状态码有哪些，分别代表什么？",
       "key_points": [
-        "2 xx 3 1",
-        "3 xx 重定向",
-        "4 xx 重定向",
-        "5 xx 4 200",
-        "304 缓存"
+        "2xx表示请求成功",
+        "3xx表示需要重定向",
+        "4xx表示客户端错误",
+        "5xx表示服务端错误",
+        "304表示资源未修改"
       ],
       "follow_ups": [
         "301 和 302 有什么区别？"
@@ -1213,14 +1218,14 @@
         "网络与缓存",
         "HTTP 缓存"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "强缓存和协商缓存的区别是什么？",
       "key_points": [
-        "强缓存 缓存 浏览器",
-        "Cache Control",
-        "协商缓存 If age",
-        "ETag Last Modified",
-        "304 ETag"
+        "强缓存命中不发请求",
+        "Cache-Control控制过期",
+        "协商缓存每次都要发请求",
+        "用ETag和Last-Modified",
+        "命中协商缓存返回304"
       ],
       "follow_ups": [
         "ETag 比 Last-Modified 好在哪？"
@@ -1238,11 +1243,11 @@
       "difficulty": 2,
       "question": "什么是跨域，怎么解决？",
       "key_points": [
-        "跨域 浏览器 CORS",
-        "响应头 Access",
-        "CORS 响应头",
-        "JSONP GET",
-        "代理 转发 vite"
+        "同源策略导致跨域限制",
+        "协议域名端口都相同才同源",
+        "CORS需要服务端加响应头",
+        "JSONP只支持GET请求",
+        "开发环境可用代理转发"
       ],
       "follow_ups": [
         "CORS 的预检请求是怎么回事？"
@@ -1260,11 +1265,11 @@
       "difficulty": 3,
       "question": "Vue2 和 Vue3 的响应式原理有什么区别？",
       "key_points": [
-        "Vue2 属",
-        "Vue3 Proxy",
-        "defineProperty",
-        "Proxy 数组",
-        "Proxy 代理"
+        "Vue2逐个劫持属性",
+        "Vue3改用Proxy代理对象",
+        "Vue2检测不到新增属性",
+        "Vue3能监听数组下标变化",
+        "Proxy无需逐属性遍历"
       ],
       "follow_ups": [
         "Vue2 为什么检测不到数组下标变化？"
@@ -1280,14 +1285,14 @@
         "Vue",
         "虚拟 DOM"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "虚拟 DOM 是什么，diff 算法为什么需要 key？",
       "key_points": [
-        "JS 对象 DOM",
-        "状态 结构 对象",
-        "diff 比较 状态",
-        "key diff",
-        "index key"
+        "虚拟DOM是JS对象描述",
+        "状态变化生成新的虚拟树",
+        "diff找出最小差异再更新",
+        "key帮助同层节点复用",
+        "用index作key有隐患"
       ],
       "follow_ups": [
         "为什么不建议用 index 作为 key？"
@@ -1305,11 +1310,11 @@
       "difficulty": 2,
       "question": "Webpack 和 Vite 有什么主要区别？",
       "key_points": [
-        "Webpack 打包",
-        "Vite ESM",
-        "Vite 浏览器",
-        "Webpack",
-        "构建 方案 esbuild"
+        "Webpack先打包再启动",
+        "Vite基于原生ES模块",
+        "Vite开发启动更快",
+        "Webpack生态更成熟",
+        "生产构建都依赖打包"
       ],
       "follow_ups": [
         "Vite 为什么开发环境启动很快？"
@@ -1324,14 +1329,14 @@
         "框架原理",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "挑一个你做过的项目，讲讲整体架构和你负责的部分？",
       "key_points": [
-        "项目背景 职责 成果",
-        "Vue3 Vite",
-        "状态 Pinia",
-        "成果 接口 axios",
-        "首屏 技术选型"
+        "先交代项目背景目标",
+        "说明技术栈选型理由",
+        "讲清自己负责的模块",
+        "给出一个具体成果",
+        "用词符合岗位习惯"
       ],
       "follow_ups": [
         "项目里最大的技术难点是什么？"
@@ -1346,14 +1351,14 @@
         "HTML/CSS",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "你在项目里怎么保证页面在不同设备上正常显示？",
       "key_points": [
-        "断点 768 grid",
-        "rem vw",
-        "布局 flex grid",
-        "max width",
-        "验证 浏览器 边框"
+        "用媒体查询设置断点",
+        "尺寸用rem或vw适配",
+        "布局用flex和grid",
+        "图片设置max-width",
+        "真机测试验证效果"
       ],
       "follow_ups": [
         "移动端 1px 边框问题怎么处理？"
@@ -1368,14 +1373,14 @@
         "JavaScript 核心",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "你项目里的接口请求是怎么统一封装的？",
       "key_points": [
-        "axios 实例",
-        "baseURL",
-        "token 拦截器",
-        "错误码 axios",
-        "loading"
+        "基于axios创建实例",
+        "统一baseURL和超时",
+        "请求拦截自动带token",
+        "响应拦截统一处理错误",
+        "统一loading和提示"
       ],
       "follow_ups": [
         "多个请求同时返回怎么统一处理错误？"
@@ -1390,14 +1395,14 @@
         "框架原理",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "你在项目里封装过什么组件，怎么保证它好用？",
       "key_points": [
-        "组件 职责 布局",
-        "props 提交",
-        "emit 抛出 事件",
-        "组件 职责 props",
-        "列表 emit 抛出"
+        "组件职责要单一明确",
+        "配置项通过props传入",
+        "通过emit抛出用户操作",
+        "用插槽提升灵活性",
+        "补上使用文档和示例"
       ],
       "follow_ups": [
         "怎么避免组件越改越难用？"
@@ -1412,14 +1417,14 @@
         "框架原理",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "你项目里为什么用 Pinia 或 Vuex，管理了哪些状态？",
       "key_points": [
-        "状态 Pinia",
-        "组件 interview",
-        "store user",
-        "状态 props",
-        "状态 store"
+        "集中管理多个页面共享状态",
+        "跨组件通信更清晰",
+        "按业务模块拆分store",
+        "用户信息放在全局",
+        "避免props层层传递"
       ],
       "follow_ups": [
         "什么数据不适合放进全局状态？"
@@ -1437,11 +1442,11 @@
       "difficulty": 3,
       "question": "你在项目里做过哪些前端性能优化？",
       "key_points": [
-        "Lighthouse 定位",
-        "路由 懒加载",
-        "懒加载 压缩",
-        "重排 重绘 webp",
-        "优化 数据 Lighthouse"
+        "先用Lighthouse定位瓶颈",
+        "路由组件做懒加载",
+        "图片压缩并懒加载",
+        "减少不必要的重排",
+        "对比优化前后数据"
       ],
       "follow_ups": [
         "做了路由懒加载的原理是什么？"
@@ -1456,14 +1461,14 @@
         "网络与缓存",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "项目里怎么处理加载状态、错误和空数据这几种情况？",
       "key_points": [
-        "状态 loading",
-        "loading",
-        "状态 数据 渲染",
-        "数据 状态 数组",
-        "状态 接口 300"
+        "请求状态要统一封装",
+        "加载中显示loading",
+        "失败时给重试入口",
+        "空数据要有空状态",
+        "避免状态闪烁抖动"
       ],
       "follow_ups": [
         "接口很快返回时 loading 一闪而过怎么办？"
@@ -1478,14 +1483,14 @@
         "工程化",
         "项目经历"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "你们项目怎么做代码规范和多团队协作的？",
       "key_points": [
-        "ESLint",
-        "Prettier",
-        "Git 提交",
-        "提交 Git feat",
-        "协作 ESLint"
+        "用ESLint统一检查",
+        "用Prettier统一格式",
+        "Git按功能切分支",
+        "提交前跑钩子检查",
+        "坚持代码评审"
       ],
       "follow_ups": [
         "commit message 为什么要有规范？"
@@ -1503,11 +1508,11 @@
       "difficulty": 3,
       "question": "讲一次你前端调试比较久的问题，怎么找到原因的？",
       "key_points": [
-        "复现 盒模型 容器",
-        "断点 日志 console",
-        "padding box",
-        "定位 sizing",
-        "总结 border"
+        "先描述现象和影响范围",
+        "用断点或日志缩小范围",
+        "借助开发者工具复现",
+        "定位到根本原因",
+        "总结避免再次发生"
       ],
       "follow_ups": [
         "如果只在某个浏览器出问题怎么办？"
@@ -1525,11 +1530,11 @@
       "difficulty": 3,
       "question": "你项目里有没有处理过并发请求或者竞态问题？",
       "key_points": [
-        "接口 数据 Promise.all",
-        "Promise.all",
-        "allSettled",
-        "标记 渲染 异步",
-        "API 做好错误"
+        "先说明并发的场景",
+        "用Promise.all并发",
+        "用allSettled处理失败",
+        "用标记位防止竞态",
+        "组件卸载时取消请求"
       ],
       "follow_ups": [
         "怎么防止旧请求覆盖新请求的结果？"
@@ -1544,14 +1549,14 @@
         "浏览器渲染",
         "场景题"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "用户反馈打开页面白屏，你会怎么排查？",
       "key_points": [
-        "浏览器 白屏 JS",
-        "运行 变量 Network",
-        "资源 200 CSS",
-        "JS 运行 资源",
-        "复现 环境 断点"
+        "先确认影响范围",
+        "看控制台有无报错",
+        "检查资源是否加载失败",
+        "排查JS运行时异常",
+        "本地复现后再修复"
       ],
       "follow_ups": [
         "白屏和网络没关系就一定不是网络问题吗？"
@@ -1569,11 +1574,11 @@
       "difficulty": 3,
       "question": "页面上要渲染几万条数据，卡顿严重，怎么优化？",
       "key_points": [
-        "渲染 DOM 数据",
-        "虚拟列表 方案 布局",
-        "渲染 浏览器 Performance",
-        "渲染 虚拟列表 事件",
-        "DOM 节流 索引"
+        "先确认瓶颈在渲染",
+        "采用虚拟列表方案",
+        "只渲染视口内的条目",
+        "配合分页分批加载",
+        "避免频繁操作DOM"
       ],
       "follow_ups": [
         "虚拟列表的基本原理是什么？"
@@ -1588,14 +1593,14 @@
         "网络与缓存",
         "场景题"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "首屏加载太慢，你能想到哪些优化手段？",
       "key_points": [
-        "资源 打包 tree",
-        "路由 组件 懒加载",
-        "资源 CDN",
-        "gzip 压缩",
-        "图片压缩 懒加载"
+        "减小资源体积",
+        "路由和组件懒加载",
+        "静态资源放CDN",
+        "开启gzip压缩",
+        "图片压缩并懒加载"
       ],
       "follow_ups": [
         "加 CDN 为什么能加快访问？"
@@ -1613,11 +1618,11 @@
       "difficulty": 3,
       "question": "前端怎么做权限控制，菜单和按钮级别都要考虑？",
       "key_points": [
-        "权限 数据 路由",
-        "路由守卫 权限 重定向",
-        "路由守卫 列表 or",
-        "v permission",
-        "安全 接口 后端必须"
+        "登录后获取权限数据",
+        "用路由守卫控制访问",
+        "按权限动态生成菜单",
+        "按钮级用自定义指令",
+        "后端必须做最终校验"
       ],
       "follow_ups": [
         "只做前端权限控制安全吗？"
@@ -1635,11 +1640,11 @@
       "difficulty": 3,
       "question": "页面需要频繁轮询接口拿数据，你怎么设计比较合理？",
       "key_points": [
-        "WebSocket",
-        "需求 主动 WebSocket",
-        "setInterval",
-        "组件 内存泄漏 定时器",
-        "定时器 visibilitychange"
+        "实时性高优先用WebSocket",
+        "轮询要设合理间隔",
+        "页面隐藏时暂停轮询",
+        "请求要支持取消",
+        "避免重复定时器"
       ],
       "follow_ups": [
         "WebSocket 比轮询好在哪？"
@@ -1654,14 +1659,14 @@
         "HTML/CSS",
         "场景题"
       ],
-      "difficulty": 3,
+      "difficulty": 2,
       "question": "设计稿要求做一个复杂的自适应表单布局，你怎么拆解？",
       "key_points": [
-        "布局 结构 方案",
-        "布局 方案 列表",
-        "组件 标签 响应式",
-        "响应式 断点",
-        "结构 布局 grid"
+        "先分析设计稿结构",
+        "整体用grid局部用flex",
+        "拆成可复用组件",
+        "考虑响应式断点",
+        "和设计师确认边界"
       ],
       "follow_ups": [
         "flex 和 grid 怎么选？"
@@ -1680,11 +1685,11 @@
       "difficulty": 1,
       "question": "和后端同学接口对不上时，你怎么沟通解决？",
       "key_points": [
-        "排查 地址 接口",
-        "排查 沟通 接口文档",
-        "接口文档 同步 协作",
-        "主动 对方 沟通",
-        "主动 讨论对事"
+        "先自己排查请求参数",
+        "拿请求响应截图作证据",
+        "以接口文档为准对齐",
+        "主动沟通就事论事",
+        "及时同步字段变更"
       ],
       "follow_ups": [
         "如果是自己的问题呢？"
@@ -1703,10 +1708,10 @@
       "difficulty": 1,
       "question": "作为前端新手，你是怎么快速跟上项目进度的？",
       "key_points": [
-        "比较 Vue3 组件",
-        "学习 构建 接口",
-        "定位 坚持边做",
-        "主动 主动请教",
+        "如实说明自己起点",
+        "列出按需学习清单",
+        "坚持边做边学",
+        "请教前先说明尝试",
         "输出笔记巩固"
       ],
       "follow_ups": [
@@ -1726,11 +1731,11 @@
       "difficulty": 1,
       "question": "讲一次你在项目里犯的错误，以及你怎么处理和复盘的？",
       "key_points": [
-        "组件 props",
-        "通知 回滚 复盘",
-        "同步 团队 沟通",
-        "补充测试或规",
-        "不隐瞒不推诿"
+        "坦诚说明错误情况",
+        "先回滚止损再修复",
+        "用兼容方式改公共代码",
+        "分析根本原因",
+        "补文档并同步团队"
       ],
       "follow_ups": [
         "这个错误如果影响到别人怎么办？"
@@ -1749,16 +1754,1971 @@
       "difficulty": 1,
       "question": "你打算怎么在答辩时讲清楚自己负责的工作？",
       "key_points": [
-        "组件 性能优化",
-        "用演示串起流",
-        "讲清技术选择",
-        "准备可能被问",
-        "如实说明贡献"
+        "列清负责功能和代码位置",
+        "用演示串起主流程",
+        "讲清技术选择理由",
+        "准备被追问的点",
+        "如实说明贡献边界"
       ],
       "follow_ups": [
         "被问到不会的问题怎么办？"
       ],
       "good_answer": "我打算按几条线准备。先列清楚我负责的具体功能和对应代码位置，做到心里有数；答辩时用系统演示把主流程串起来，边演示边讲，比干讲直观；每个功能准备一句话说明为什么这么做，比如为什么用这个组件、为什么这么拆；再针对可能被追问的点，比如性能优化、踩过的坑，准备好说法。最重要的是如实讲我的贡献边界，做过什么就说什么，不夸大。遇到不会的问题，我会坦诚说这块我了解不深，再说说我的理解方向，不硬编。我觉得评委更看重诚实和思路，而不是背得像标准答案。"
+    },
+    {
+      "id": "TD-T-001",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "测试基础",
+        "软件测试"
+      ],
+      "difficulty": 1,
+      "question": "软件测试的目的是什么，测试工作要遵循哪些基本原则？",
+      "key_points": [
+        "测试目的是发现缺陷降低风险",
+        "测试只能证明缺陷存在不能证明没有",
+        "尽早介入测试能降低成本",
+        "穷尽测试不可能要抓重点",
+        "缺陷存在集群现象"
+      ],
+      "follow_ups": [
+        "为什么说测试不能证明软件没有缺陷？",
+        "测试尽早介入具体体现在哪些阶段？"
+      ],
+      "good_answer": "软件测试的目的不只是找 bug，更核心的是验证软件是否满足需求、降低上线风险，同时用缺陷数据帮团队改进流程。有几个原则我印象很深：第一，测试只能证明缺陷存在，不能证明缺陷不存在，所以测试通过不等于软件绝对没问题。第二，穷尽测试不可能，输入组合无限多，要基于风险抓重点。第三，测试要尽早介入，需求评审阶段就能发现文档的歧义，越往后修复成本越高。第四，缺陷有集群现象，一个模块 bug 多往往还藏着更多，要重点回归。第五，测试依赖具体需求，脱离需求谈对错没有意义。"
+    },
+    {
+      "id": "TD-T-002",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "测试基础",
+        "测试方法"
+      ],
+      "difficulty": 1,
+      "question": "黑盒测试和白盒测试有什么区别，各自适合什么场景？",
+      "key_points": [
+        "黑盒不看内部只看输入输出",
+        "白盒关注代码内部逻辑",
+        "黑盒从用户视角验证功能",
+        "白盒能覆盖分支和路径",
+        "两者通常结合使用"
+      ],
+      "follow_ups": [
+        "白盒测试的覆盖率有哪些类型？",
+        "接口测试算黑盒还是白盒？"
+      ],
+      "good_answer": "黑盒测试把程序当成一个看不见内部的盒子，不关心代码怎么实现，只按需求给输入、看输出对不对，典型方法有等价类、边界值、场景法，适合验证功能是否符合用户预期。白盒测试能看见代码，针对分支、条件、路径设计用例，追求语句覆盖、分支覆盖这些指标，适合单元测试和核心逻辑验证。两者的区别主要在是否关注实现细节和覆盖目标不同。实际项目里我一般功能验证用黑盒，对核心算法和高风险模块补白盒用例。面试官如果追问，我会说接口测试偏黑盒，因为我们只关心请求响应，但也可以通过参数组合做类似白盒的分支覆盖。"
+    },
+    {
+      "id": "TD-T-003",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "测试基础",
+        "测试层次"
+      ],
+      "difficulty": 3,
+      "question": "单元测试、集成测试、系统测试分别是测什么，怎么划分层次？",
+      "key_points": [
+        "单元测试针对最小代码单元",
+        "集成测试验证模块间交互",
+        "系统测试验证整体功能",
+        "越靠后范围越大成本越高",
+        "分层能尽早定位问题"
+      ],
+      "follow_ups": [
+        "验收测试和系统测试有什么区别？",
+        "测试金字塔模型讲的是什么？"
+      ],
+      "good_answer": "这几个测试是按粒度和阶段划分的。单元测试针对最小的代码单元，通常是一个方法或类，用 mock 隔离依赖，验证逻辑对不对，由开发自己做比较多。集成测试把多个模块拼起来，验证它们之间的调用和数据传递，比如服务能不能正确访问数据库、接口之间参数对不对。系统测试是把整个系统当成整体，从用户视角验证完整业务流程，功能、性能、安全都在这个层面。划分层次的价值在于越早的测试越便宜、定位问题越准，所以测试金字塔提倡底层单元测试多、上层 UI 测试少。"
+    },
+    {
+      "id": "TD-T-004",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "用例设计",
+        "等价类"
+      ],
+      "difficulty": 1,
+      "question": "什么是等价类划分法，怎么用设计测试用例？",
+      "key_points": [
+        "等价类把输入按效果分组",
+        "有效等价类验证正常功能",
+        "无效等价类验证异常处理",
+        "每类取一个代表值即可",
+        "要覆盖有效和无效两类"
+      ],
+      "follow_ups": [
+        "等价类和边界值怎么配合？",
+        "划分等价类时要注意什么？"
+      ],
+      "good_answer": "等价类划分是把程序的输入域按某种共同特征分成若干组，同一组里的数据对程序来说效果等价，所以每组只要取一个代表值测试就行，这样能用少量用例覆盖大量输入。分两类：有效等价类是符合需求的合理输入，用来验证功能正常；无效等价类是不合理的输入，用来验证程序的容错和报错。比如年龄输入框要求 1 到 120，有效类就是 1 到 120 之间取一个值，无效类可以是 0、负数、字母、超范围值。设计用例时要让每条用例尽量只覆盖一个无效类，这样失败时容易定位。"
+    },
+    {
+      "id": "TD-T-005",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "用例设计",
+        "边界值"
+      ],
+      "difficulty": 3,
+      "question": "边界值分析的取值原则是什么，为什么边界容易出 bug？",
+      "key_points": [
+        "边界值取范围的临界点",
+        "取刚好等于和刚超出的值",
+        "边界是程序判断的分界处",
+        "边界处容易出现off-by-one",
+        "要测上点和离点"
+      ],
+      "follow_ups": [
+        "边界值和等价类有什么区别？",
+        "怎么确定一个字段的边界？"
+      ],
+      "good_answer": "边界值分析是基于一个经验：大量错误发生在输入范围的边界，而不是中间。取值原则是取边界及边界附近的值，通常包括刚好等于边界、略小于边界、略大于边界。经典例子是输入框允许 1 到 100，要测 0、1、2、99、100、101，而不是只测中间的 50。边界容易出 bug 是因为程序判断常写成大于、小于、大于等于，程序员很容易把等号写错，产生所谓 off-by-one 错误，比如循环次数差一、数组下标越界。"
+    },
+    {
+      "id": "TD-T-006",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "用例设计",
+        "场景法"
+      ],
+      "difficulty": 3,
+      "question": "场景法和正交实验法分别适用什么情况？",
+      "key_points": [
+        "场景法按业务流程串操作",
+        "基本流是主成功路径",
+        "备选流是异常分支",
+        "正交实验法用正交表组合",
+        "正交法适合多因素组合"
+      ],
+      "follow_ups": [
+        "场景法里的基本流和备选流怎么理解？",
+        "正交实验法怎么减少用例数？"
+      ],
+      "good_answer": "场景法是从用户实际使用流程出发设计用例，把一连串操作步骤串成一个场景。它区分基本流和备选流：基本流是用户一路顺利操作成功的主路径，备选流是中途出现分支或异常的路径，比如支付场景里余额不足、网络中断、密码错误。场景法适合验证业务流程完整性，能发现步骤之间衔接的问题。正交实验法是用正交表从多因素多取值的组合里科学挑选代表性组合，用最少用例覆盖最多交互，适合配置组合多的场景，比如一个表单有多个下拉框，全组合数量爆炸时用正交法降维。两者适用点不同：场景法重流程，正交法重参数组合。"
+    },
+    {
+      "id": "TD-T-007",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "接口测试",
+        "接口基础"
+      ],
+      "difficulty": 1,
+      "question": "接口测试主要测哪些内容，它和普通功能测试有什么不同？",
+      "key_points": [
+        "接口测试验证请求响应正确",
+        "要测正常和异常入参",
+        "要校验状态码和数据",
+        "不依赖界面能更早测试",
+        "能覆盖界面测不到的分支"
+      ],
+      "follow_ups": [
+        "接口测试一般用什么工具？",
+        "接口测试和 UI 测试先做哪个？"
+      ],
+      "good_answer": "接口测试是直接调用接口，验证请求和响应是否符合约定，主要测几块：一是正常入参下返回的状态码、字段和数据对不对；二是异常入参，比如缺参、类型错误、越界值，看接口有没有合理报错而不是崩溃；三是业务逻辑，比如状态流转、幂等性；四是鉴权，未登录或越权访问能不能挡住。和功能测试比，接口测试不依赖界面，可以在前端没做好时就介入，能更早发现问题，而且能覆盖界面上不方便构造的场景，比如并发、极端数据，定位问题也更准。工具上常用 Postman 做手工调试、用脚本或框架做自动化。"
+    },
+    {
+      "id": "TD-T-008",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "接口测试",
+        "断言设计"
+      ],
+      "difficulty": 2,
+      "question": "接口测试里的断言怎么设计才算有效？",
+      "key_points": [
+        "断言要校验状态码",
+        "断言要校验关键字段值",
+        "断言要校验数据类型",
+        "不能只断言请求成功",
+        "要覆盖业务规则约束"
+      ],
+      "follow_ups": [
+        "为什么不能只断言状态码 200？",
+        "响应字段很多时怎么断言？"
+      ],
+      "good_answer": "有效的断言要能真正验证业务结果，而不只是看接口有没有返回。我一般分几层：第一层校验 HTTP 状态码，确认请求被正确处理；第二层校验响应体的关键业务字段值，比如创建订单返回的订单号不为空、金额和入参一致；第三层校验字段类型和结构，比如列表长度、必填字段是否存在；第四层校验业务规则，比如余额不能为负、状态流转是否符合预期。很多人只断言状态码 200，这是不够的，因为接口可能返回 200 但业务失败，响应体里 code 是错误码。"
+    },
+    {
+      "id": "TD-T-009",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "接口测试",
+        "依赖处理"
+      ],
+      "difficulty": 3,
+      "question": "接口测试遇到接口依赖、鉴权和数据准备问题怎么处理？",
+      "key_points": [
+        "鉴权先获取token再用",
+        "依赖接口用前置调用准备",
+        "测试数据要隔离可回滚",
+        "用fixture管理测试数据",
+        "避免用例间相互依赖"
+      ],
+      "follow_ups": [
+        "token 过期导致用例失败怎么办？",
+        "怎么保证测试数据的独立性？"
+      ],
+      "good_answer": "接口测试常遇到三类麻烦。鉴权方面，很多接口要先登录拿 token，我会在前置步骤先调登录接口取 token，再带到后续请求头里，token 过期可以在用例开始时重新获取或在断言里识别过期码后重试。接口依赖方面，比如测下单要先有商品和地址，我会用前置接口或 fixture 准备好前置数据，而不是手工造。数据准备方面，原则是每条用例自己准备和清理数据，用唯一标识避免和别人冲突，测完删除或用事务回滚，保证用例可重复执行。最重要的是用例之间不能相互依赖，否则单独跑某条就失败，排查也困难。"
+    },
+    {
+      "id": "TD-T-010",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "自动化与单元测试",
+        "自动化选型"
+      ],
+      "difficulty": 3,
+      "question": "什么场景值得做自动化测试，什么场景不适合？",
+      "key_points": [
+        "自动化适合重复稳定执行",
+        "回归测试收益最高",
+        "需求频繁变动不适合",
+        "一次性验证不值得自动化",
+        "自动化要看投入产出比"
+      ],
+      "follow_ups": [
+        "怎么向团队说明自动化的价值？",
+        "自动化脚本维护成本高怎么破？"
+      ],
+      "good_answer": "值得做自动化的场景有几个特征：一是需要反复执行的，比如每次发版都要跑的回归测试，自动化能省大量人力；二是稳定不常变的模块，脚本写好能长期复用；三是手工难做的，比如大批量数据、并发、多环境兼容；四是执行结果有明确对错标准的。不适合的场景包括需求频繁变动的功能，脚本跟着改维护成本比手工还高；一次性的验证任务，写脚本的时间比手工测还长；还有强依赖主观判断的 UI 体验类测试。核心是看投入产出比，我会用执行次数乘以单次手工时间来估算收益，再对比脚本开发和维护成本。"
+    },
+    {
+      "id": "TD-T-011",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "自动化与单元测试",
+        "框架选型"
+      ],
+      "difficulty": 3,
+      "question": "选择自动化测试框架时要考虑哪些因素？",
+      "key_points": [
+        "考虑团队熟悉的语言",
+        "考虑社区活跃和文档",
+        "考虑是否易维护扩展",
+        "考虑报告和数据驱动能力",
+        "考虑与现有流程集成"
+      ],
+      "follow_ups": [
+        "为什么选这个框架而不自研？",
+        "框架选型时怎么说服团队？"
+      ],
+      "good_answer": "选自动化框架我会从几个维度权衡。第一是团队技术栈，选大家熟悉的语言，比如团队用 Python 就选 pytest，用 Java 就选 TestNG 或 JUnit，学习成本低才能推得动。第二是生态和社区，文档全、案例多、遇到问题能搜到答案，比小众框架省事。第三是可维护性和扩展性，支持数据驱动、参数化、用例分层，能对接 CI。第四是报告能力，失败截图、日志、报告生成这些直接影响排查效率。第五是和现有流程的集成，能不能接入持续集成、缺陷管理。"
+    },
+    {
+      "id": "TD-T-012",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "数据库与SQL",
+        "索引"
+      ],
+      "difficulty": 3,
+      "question": "测试中怎么发现 SQL 索引失效的问题？",
+      "key_points": [
+        "用执行计划看是否走索引",
+        "关注慢查询日志",
+        "隐式转换会导致失效",
+        "like前置百分号不走索引",
+        "索引列套函数会失效"
+      ],
+      "follow_ups": [
+        "怎么用执行计划分析慢查询？",
+        "索引是不是越多越好？"
+      ],
+      "good_answer": "发现索引失效主要靠执行计划和慢查询日志。我会在测试环境开启慢查询日志，找出响应慢的 SQL，再用 EXPLAIN 看执行计划，重点看 type 列是不是 ALL 全表扫描、key 列有没有用到预期索引、rows 扫描行数是不是异常大。常见的索引失效场景我总结了几类：一是隐式类型转换，比如字符串列传入数字；二是在索引列上套函数或表达式；三是 like 以百分号开头；四是复合索引不满足最左前缀；五是字段用了 or、not in 有时也会失效。"
+    },
+    {
+      "id": "TD-T-013",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "数据库与SQL",
+        "数据校验"
+      ],
+      "difficulty": 3,
+      "question": "做接口测试时怎么校验数据库里的数据是否正确？",
+      "key_points": [
+        "接口返回后查询数据库核对",
+        "校验字段值和状态",
+        "校验数据落库完整性",
+        "注意事务和时机",
+        "用SQL断言补充接口断言"
+      ],
+      "follow_ups": [
+        "接口返回成功但数据库没变怎么办？",
+        "异步落库怎么校验？"
+      ],
+      "good_answer": "很多接口的成功不能只看返回值，还要查数据库确认数据真的正确落库。我的做法是在接口调用后，用 SQL 查询相关数据，校验关键字段值和接口返回一致、状态符合预期、该有的关联记录都在。比如注册接口返回成功，我要查用户表里确实多了这条记录、密码是加密存的、默认值正确。要注意两点：一是时机，异步处理的接口数据可能延迟落库，要轮询等待或加合理等待，不能查太早误判；二是事务，如果接口在事务里还没提交，测试连接可能查不到，要注意隔离级别和提交时机。我会把数据库断言和接口断言结合起来，形成完整验证。"
+    },
+    {
+      "id": "TD-T-014",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "数据库与SQL",
+        "造数隔离"
+      ],
+      "difficulty": 3,
+      "question": "测试数据怎么造、怎么保证隔离不互相影响？",
+      "key_points": [
+        "用唯一前缀避免数据冲突",
+        "每条用例自己准备数据",
+        "用完清理或事务回滚",
+        "敏感数据要脱敏",
+        "区分基础数据和业务数据"
+      ],
+      "follow_ups": [
+        "多人共用一个测试库怎么避免冲突？",
+        "测试数据造不出来怎么办？"
+      ],
+      "good_answer": "测试数据我按来源分两类：一类是基础数据，比如字典、配置，相对稳定，可以在环境初始化时统一准备；另一类是业务数据，每条用例自己造，用时间戳或随机串做唯一前缀，避免和别人冲突。隔离的关键是自给自足，用例不能依赖别人造的数据，也不能假设数据库是干净的，前置先准备、用完就清理，能用事务回滚最好。多人共用一个库时，唯一标识尤其重要，我还会用不同的测试账号区分。敏感数据比如手机号、身份证要脱敏，不能用真实用户信息。"
+    },
+    {
+      "id": "TD-T-015",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "数据库与SQL",
+        "事务"
+      ],
+      "difficulty": 3,
+      "question": "事务隔离级别对测试结果有什么影响？",
+      "key_points": [
+        "读未提交会读到脏数据",
+        "读已提交避免脏读",
+        "可重复读保证一致",
+        "串行化最高但最慢",
+        "并发测试要考虑隔离"
+      ],
+      "follow_ups": [
+        "什么是脏读幻读不可重复读？",
+        "怎么设计并发场景的测试？"
+      ],
+      "good_answer": "事务隔离级别会影响我们在测试里看到的数据，尤其做并发测试时必须考虑。四个级别从低到高：读未提交可能读到别的事务还没提交的数据，也就是脏读，测试里极少用；读已提交避免脏读，但同一事务里两次读可能不一样，出现不可重复读；可重复读保证同一事务内多次读一致，MySQL InnoDB 默认这个级别；串行化最高，事务排队执行，不会有并发问题但性能最差。对测试的影响是，如果我在测试里开启事务又去查数据，可能因为隔离级别看不到预期的变化，或者并发用例出现和预期不一致的结果。"
+    },
+    {
+      "id": "TD-T-016",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "性能测试",
+        "性能指标"
+      ],
+      "difficulty": 3,
+      "question": "常见的性能指标有哪些，分别怎么定义？",
+      "key_points": [
+        "响应时间是从请求到响应",
+        "并发用户数是同时访问数",
+        "吞吐量是单位时间处理量",
+        "错误率反映稳定性",
+        "资源利用率看CPU内存"
+      ],
+      "follow_ups": [
+        "TPS 和 QPS 有什么区别？",
+        "响应时间多少算合格？"
+      ],
+      "good_answer": "性能指标主要有几个。响应时间是从发出请求到收到完整响应的时间，用户最直观，通常关注平均值和 95 分位、99 分位，因为平均值会被少数快请求拉低。并发用户数是同时向系统发起请求的虚拟用户数，反映负载规模。吞吐量是单位时间系统处理的请求数，TPS 是每秒事务数，QPS 是每秒查询数，反映处理能力。错误率是失败请求占比，反映稳定性。还有资源利用率，看 CPU、内存、磁盘、网络，用来定位瓶颈。"
+    },
+    {
+      "id": "TD-T-017",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "性能测试",
+        "并发关系"
+      ],
+      "difficulty": 3,
+      "question": "响应时间和并发用户数之间是什么关系？",
+      "key_points": [
+        "低并发时响应时间基本稳定",
+        "超过拐点响应时间陡增",
+        "吞吐量先升后降",
+        "存在系统容量拐点",
+        "要找最佳并发区间"
+      ],
+      "follow_ups": [
+        "什么是性能拐点怎么找？",
+        "并发越高吞吐量越大吗？"
+      ],
+      "good_answer": "响应时间和并发用户数是一条先平后陡的曲线。在低并发阶段，系统资源充足，请求基本排队就处理了，响应时间保持稳定，吞吐量随并发线性上升。当并发增加到某个临界点，系统资源开始饱和，请求排队等待，响应时间明显变长。再往上加，线程切换、锁竞争、内存压力加剧，响应时间陡增，吞吐量不再增长甚至下降，这时候系统已经过载。这个临界点就是性能拐点，也是我们关注的容量边界。所以并发越高吞吐量越大是错的，超过拐点反而下降。做性能测试的目标之一就是找到这个拐点，确定系统能承载的最佳并发区间，为容量规划提供依据。"
+    },
+    {
+      "id": "TD-T-018",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "性能测试",
+        "结果分析"
+      ],
+      "difficulty": 3,
+      "question": "性能测试的结果怎么判断系统是否达标？",
+      "key_points": [
+        "对照需求定义的目标判断",
+        "看响应时间分位值",
+        "看吞吐量是否达预期",
+        "长时间压测看稳定性",
+        "结合资源使用找瓶颈"
+      ],
+      "follow_ups": [
+        "压测通过了就说明没问题吗？",
+        "怎么定位性能瓶颈在哪？"
+      ],
+      "good_answer": "判断性能是否达标不能凭感觉，要先有明确目标。需求阶段就要和业务方约定指标，比如并发 100 用户下 95 分位响应时间小于 1 秒、错误率低于 0.1%、TPS 达到 500。压测时对照这些目标逐项核对。除了瞬时指标，还要做长时间稳定性压测，跑几个小时看有没有内存泄漏、响应时间漂移、错误累积。资源方面看 CPU、内存、数据库连接数是否合理，如果 CPU 打满或内存持续上涨，即使当前达标也有隐患。"
+    },
+    {
+      "id": "TD-T-019",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "缺陷与流程",
+        "缺陷管理"
+      ],
+      "difficulty": 1,
+      "question": "缺陷的生命周期是怎样的，状态怎么流转？",
+      "key_points": [
+        "新建缺陷由测试提交",
+        "指派给开发处理",
+        "修复后转待验证",
+        "验证通过关闭",
+        "无法复现可打回或延期"
+      ],
+      "follow_ups": [
+        "缺陷被开发拒绝怎么办？",
+        "什么是缺陷的严重和优先级？"
+      ],
+      "good_answer": "缺陷生命周期从测试提交开始，状态大致是：新建，测试发现并提交；指派，确认负责人；处理中，开发定位修复；待验证，开发修复后交回测试；关闭，测试回归通过。中间可能有的分支：如果开发认为不是缺陷或无法复现，会打回，测试要补充证据或沟通确认；如果有争议可以升级评审；暂时不修的可以标记为延期，但要记录原因和计划。严重程度和优先级是两个概念，严重度是技术影响，比如崩溃、数据丢失是严重；"
+    },
+    {
+      "id": "TD-T-020",
+      "position": "qa-test",
+      "category": "技术知识",
+      "tags": [
+        "缺陷与流程",
+        "缺陷报告"
+      ],
+      "difficulty": 1,
+      "question": "一份合格的缺陷报告应该包含哪些内容？",
+      "key_points": [
+        "标题简明说清问题",
+        "写清环境版本",
+        "有详细复现步骤",
+        "期望结果和实际结果",
+        "附件截图日志证据"
+      ],
+      "follow_ups": [
+        "缺陷报告写不清楚会怎样？",
+        "怎么判断缺陷优先级？"
+      ],
+      "good_answer": "一份合格的缺陷报告要让开发不用问就能复现和定位。我一般包含几块：标题一句话说清什么情况下什么问题；环境信息，包括版本、浏览器、系统、数据；复现步骤，从前置条件开始一步步写，编号清晰；预期结果和实际结果对比，让开发知道差异在哪；严重度和优先级；附件，截图、日志、接口响应这些证据；还有发现人、发现时间等基本信息。写不清楚的后果是开发来回找你问，甚至因为复现不出来直接打回，浪费双方时间。我还会强调复现步骤要稳定，如果是偶现问题要写清出现频率和操作序列，附上能抓到的日志。"
+    },
+    {
+      "id": "TD-P-001",
+      "position": "qa-test",
+      "category": "项目经历深挖",
+      "tags": [
+        "测试基础",
+        "项目经历"
+      ],
+      "difficulty": 2,
+      "question": "讲一个你从头到尾负责的测试任务，你怎么保证质量的？",
+      "key_points": [
+        "用STAR结构讲清背景职责",
+        "说明测试范围和测试策略",
+        "讲清发现的关键问题",
+        "用数据体现测试结果",
+        "能说清复盘后做了哪些改进"
+      ],
+      "follow_ups": [
+        "这个任务里最大的难点是什么？",
+        "如果重来一次你会怎么改进？"
+      ],
+      "good_answer": "我用一个课程管理系统项目举例。背景是团队要交付一个选课系统，我负责整条选课流程的测试。任务上我从需求评审就开始介入，先梳理测试范围，按功能、接口、数据几块拆，重点盯着并发选课和名额扣减这些高风险点。行动上我先写了测试计划，用等价类和场景法设计用例，接口部分用脚本做了自动化回归，还专门造了并发场景压测名额扣减。过程中我发现一个并发下名额扣减错误的问题，电商式超卖，及时提给开发修掉了。结果是上线前两轮回归通过，核心流程零缺陷上线。"
+    },
+    {
+      "id": "TD-P-002",
+      "position": "qa-test",
+      "category": "项目经历深挖",
+      "tags": [
+        "用例设计",
+        "项目经历"
+      ],
+      "difficulty": 2,
+      "question": "面对一个复杂业务，你怎么设计出高覆盖率的用例集？",
+      "key_points": [
+        "先拆解业务需求",
+        "按模块和功能点分类",
+        "组合多种设计方法",
+        "重点覆盖主干和风险点",
+        "用例评审查漏补缺"
+      ],
+      "follow_ups": [
+        "覆盖率怎么衡量够不够？",
+        "用例太多管不过来怎么办？"
+      ],
+      "good_answer": "面对复杂业务我的做法是先拆解再组合。第一步把需求文档拆成功能模块，每个模块再拆到具体功能点，画成一张清单，确保不遗漏。第二步按功能点分类设计用例，主干流程用场景法串起来，参数输入用等价类和边界值，多条件组合用正交法，异常分支单独列。第三步做风险加权，对核心流程和历史高缺陷模块加大用例密度，对边缘功能适当精简。设计完我会组织用例评审，让产品和开发一起看，查漏补缺，因为我对需求的理解可能有偏差。覆盖率我用两个维度衡量：需求覆盖率看每个需求点有没有对应用例，代码覆盖率在条件允许时看分支覆盖。"
+    },
+    {
+      "id": "TD-P-003",
+      "position": "qa-test",
+      "category": "项目经历深挖",
+      "tags": [
+        "接口测试",
+        "项目经历"
+      ],
+      "difficulty": 2,
+      "question": "讲一次你做接口测试项目的完整实施过程？",
+      "key_points": [
+        "先梳理接口文档",
+        "设计正常异常用例",
+        "准备鉴权和测试数据",
+        "执行并定位问题",
+        "沉淀自动化脚本"
+      ],
+      "follow_ups": [
+        "接口文档不全怎么处理？",
+        "接口测试发现了什么典型问题？"
+      ],
+      "good_answer": "我做接口测试一般按这个流程。先梳理接口文档，把每个接口的地址、方法、入参、出参、错误码整理成表，同时确认业务含义。然后设计用例，正常场景验返回数据，异常场景测缺参、错参、越权，还有幂等和边界。接着准备鉴权 token 和测试数据，用前置接口或脚本造数并保证隔离。执行阶段先手工调通，再用框架把稳定用例沉淀成自动化。上个项目我用这套方法覆盖了订单相关十几个接口，发现了一个重复提交生成两笔订单的幂等问题，还有一处未授权能查别人订单的越权问题，都是比较严重的。"
+    },
+    {
+      "id": "TD-P-004",
+      "position": "qa-test",
+      "category": "项目经历深挖",
+      "tags": [
+        "自动化与单元测试",
+        "项目经历"
+      ],
+      "difficulty": 3,
+      "question": "讲讲你搭建自动化测试框架或写自动化用例的经历？",
+      "key_points": [
+        "说明为什么引入自动化",
+        "讲框架结构和分层",
+        "讲数据驱动和报告",
+        "说明落地效果",
+        "能说出维护用例的经验"
+      ],
+      "follow_ups": [
+        "框架里用例怎么分层？",
+        "自动化跑失败了怎么排查？"
+      ],
+      "good_answer": "我在上一个项目做过接口自动化。引入原因是每次发版回归要手工跑几十条用例，耗时还容易漏。框架我用 Python 加 pytest，结构上分三层：底层封装请求和鉴权等公共能力，中间层放业务接口对象，上层写测试用例，这样接口变动只改中间层。用 yaml 文件做数据驱动，把测试数据和用例逻辑分开，报告用 allure 生成，失败自动保存请求响应日志。落地后一轮回归从两小时压缩到十几分钟，发版前能随时跑。"
+    },
+    {
+      "id": "TD-P-005",
+      "position": "qa-test",
+      "category": "项目经历深挖",
+      "tags": [
+        "自动化与单元测试",
+        "项目经历"
+      ],
+      "difficulty": 3,
+      "question": "你有没有把自动化用例接入持续集成的经历，怎么做的？",
+      "key_points": [
+        "说明接入CI的目标",
+        "讲触发时机和流程",
+        "讲环境和数据准备",
+        "讲结果通知机制",
+        "说明遇到的问题"
+      ],
+      "follow_ups": [
+        "CI里跑自动化要注意什么？",
+        "失败构建怎么处理？"
+      ],
+      "good_answer": "我把接口自动化接过 Jenkins。目标是每次代码合并后自动跑一轮回归，早点发现破坏性改动。做法是配置流水线，开发提交代码触发构建，先部署测试环境，再自动执行自动化用例，生成报告。环境和数据是关键，我用独立的测试环境，用例自己造数、用完清理，避免污染。结果通知接了企业微信，跑完把通过率和失败用例推到群里，失败的标红提醒责任人。过程中遇到的问题一个是环境不稳定导致误报，我加了失败重试和环境健康检查；一个是执行时间太长，我把用例按优先级分组，提交时只跑核心集，定时任务跑全量。"
+    },
+    {
+      "id": "TD-P-006",
+      "position": "qa-test",
+      "category": "项目经历深挖",
+      "tags": [
+        "数据库与SQL",
+        "项目经历"
+      ],
+      "difficulty": 3,
+      "question": "讲一次你在测试里做数据准备和结果校验的经历？",
+      "key_points": [
+        "说明业务场景和数据需求",
+        "能说清测试数据怎么准备",
+        "讲校验思路和SQL",
+        "能说出踩过的坑和解决思路",
+        "能说出事后的改进做法"
+      ],
+      "follow_ups": [
+        "为什么不直接用生产数据？",
+        "大量数据校验怎么高效做？"
+      ],
+      "good_answer": "有个订单统计的需求，我需要验证报表数字对不对，前提是库里得有各种状态的订单数据。造数我一开始想直连数据库插，后来发现这样绕过业务容易造出不符合逻辑的数据，就改成调下单接口造，配合直接改数据库状态来构造特殊场景。校验时我用 SQL 按条件聚合，把统计结果和报表页面对比。过程中踩了个坑，测试数据没隔离，别人也在跑用例，导致我的统计被干扰，后来给每条用例加了唯一用户标识，按标识过滤就好了。大量数据校验我用聚合 SQL 一次算出总数，而不是逐条比对，效率高很多。"
+    },
+    {
+      "id": "TD-P-007",
+      "position": "qa-test",
+      "category": "项目经历深挖",
+      "tags": [
+        "数据库与SQL",
+        "项目经历"
+      ],
+      "difficulty": 2,
+      "question": "讲一次你用 SQL 发现数据问题的经历？",
+      "key_points": [
+        "说明问题现象",
+        "能讲清排查问题的思路",
+        "讲用的SQL方法",
+        "能说明问题的根本原因",
+        "能说明怎么修复并验证"
+      ],
+      "follow_ups": [
+        "SQL排查问题有什么技巧？",
+        "怎么避免类似问题再次发生？"
+      ],
+      "good_answer": "有一次运营反馈用户积分总数对不上，我负责排查。思路是先确认是统计口径问题还是数据真的错了。我先用分组聚合 SQL 按用户统计积分明细总和，和用户表里的积分字段对比，很快定位到一批用户字段值和明细不一致。再往下查，发现问题出在一个并发加分接口上，两个请求同时更新同一用户，出现了丢失更新，字段值比明细少。我把有问题的用户清单和明细证据导出来提给开发，修复后我写了个校验 SQL 定期跑，核对字段和明细是否一致。"
+    },
+    {
+      "id": "TD-P-008",
+      "position": "qa-test",
+      "category": "项目经历深挖",
+      "tags": [
+        "性能测试",
+        "项目经历"
+      ],
+      "difficulty": 3,
+      "question": "讲一次压测经历，以及你怎么定位性能瓶颈的？",
+      "key_points": [
+        "说明压测目标",
+        "讲压测场景和工具",
+        "讲发现的现象",
+        "讲定位瓶颈过程",
+        "能给出优化前后的对比数据"
+      ],
+      "follow_ups": [
+        "压测环境要注意什么？",
+        "瓶颈定位一般从哪入手？"
+      ],
+      "good_answer": "上个项目要上线一个秒杀活动，我负责压测。目标是验证并发 200 用户下响应时间达标。我用 jmeter 压测，模拟用户查询和下单的混合场景。压到 150 并发时响应时间开始陡增，错误率上升，没达到目标。定位瓶颈我按层次来：先看应用服务 CPU 和线程，发现 CPU 不高但有大量线程等待；再看数据库，慢查询日志里下单接口的一条 SQL 耗时很高，EXPLAIN 发现没走索引，是全表扫描；再看连接池，连接数被打满。综合判断主要瓶颈是数据库慢查询和连接池配置。"
+    },
+    {
+      "id": "TD-P-009",
+      "position": "qa-test",
+      "category": "项目经历深挖",
+      "tags": [
+        "缺陷与流程",
+        "项目经历"
+      ],
+      "difficulty": 2,
+      "question": "讲一次你推动一个难复现缺陷修复的过程？",
+      "key_points": [
+        "说明缺陷现象和影响",
+        "讲复现的困难",
+        "讲收集证据的方法",
+        "讲推动沟通的过程",
+        "能说明最后的处理结果"
+      ],
+      "follow_ups": [
+        "开发认为无法复现不认怎么办？",
+        "偶现问题怎么提高复现率？"
+      ],
+      "good_answer": "有个偶现的登录失败问题，用户偶尔反馈但没人能稳定复现，开发一度认为是用户操作问题。我觉得影响面虽小但不能放着，就开始系统收集证据。我让测试同学都留意，把每次出现的环境、时间点、操作序列、浏览器版本记下来，同时让开发加了详细日志。累积几周后我对比发现，问题都出现在 token 刚过期的边界时刻，且集中在某个浏览器。我把这个规律连同日志截图整理成报告，重新提给开发，这回有明确方向和证据，开发很快定位到是过期时间判断的边界 bug。"
+    },
+    {
+      "id": "TD-P-010",
+      "position": "qa-test",
+      "category": "项目经历深挖",
+      "tags": [
+        "缺陷与流程",
+        "项目经历"
+      ],
+      "difficulty": 3,
+      "question": "你们项目的回归测试策略是怎么制定的？",
+      "key_points": [
+        "说明为什么要分层回归",
+        "讲核心用例集的维护",
+        "讲不同阶段的回归范围",
+        "讲自动化在回归中的角色",
+        "能说清策略如何调整"
+      ],
+      "follow_ups": [
+        "怎么决定哪些用例进核心集？",
+        "时间不够时怎么取舍？"
+      ],
+      "good_answer": "我们项目的回归策略是分层的。因为全量用例太多，每次都跑不现实，所以分了核心集和全量集。核心集放主干流程和历史高缺陷模块的用例，用于小改动后的快速回归；全量集用于发版前完整验证。不同阶段范围不同：日常小改只跑相关模块加核心集，大版本才跑全量。自动化主要覆盖核心集和稳定的接口用例，每次提交自动触发，人工重点测改动点和探索性测试。核心集的用例是筛选出来的，标准是业务核心、执行频繁、历史出问题多的。时间不够时优先保核心流程和改动相关部分，边缘功能做冒烟，并记录未覆盖风险。"
+    },
+    {
+      "id": "TD-S-001",
+      "position": "qa-test",
+      "category": "场景题",
+      "tags": [
+        "测试基础",
+        "场景设计"
+      ],
+      "difficulty": 1,
+      "question": "让你测试一个别人开发的登录功能，你会怎么设计测试点？",
+      "key_points": [
+        "从功能正向流程测起",
+        "覆盖各种错误输入",
+        "考虑安全相关点",
+        "考虑边界和异常",
+        "要考虑不同浏览器的兼容性"
+      ],
+      "follow_ups": [
+        "登录功能最容易被忽略的测试点是什么？",
+        "怎么测记住登录状态？"
+      ],
+      "good_answer": "测登录功能我会从几个维度铺开。功能正向：正确账号密码能登录、跳转正确、会话建立。输入校验：空账号、空密码、错误密码、不存在的账号、密码大小写、超长输入、特殊字符。安全相关：SQL 注入、密码明文传输、多次失败锁定、验证码绕过、越权。边界和异常：密码输错次数上限、账号锁定与解锁、session 过期、token 失效、并发登录。兼容性：不同浏览器、移动端。还有记住登录、自动登录、退出登录后 token 失效这些关联功能。"
+    },
+    {
+      "id": "TD-S-002",
+      "position": "qa-test",
+      "category": "场景题",
+      "tags": [
+        "用例设计",
+        "场景设计"
+      ],
+      "difficulty": 2,
+      "question": "一个支持优惠券叠加的下单场景，你怎么设计测试用例？",
+      "key_points": [
+        "用场景法串主流程",
+        "等价类划优惠类型",
+        "正交法测叠加组合",
+        "重点测金额计算",
+        "覆盖失效和冲突规则"
+      ],
+      "follow_ups": [
+        "叠加规则复杂时怎么测全？",
+        "优惠券金额算错通常是什么问题？"
+      ],
+      "good_answer": "优惠券叠加场景我会先理清规则，再用多种方法组合设计。主流程用场景法串起来：选商品、选券、算价、下单、支付、核销。优惠类型用等价类划分，比如满减券、折扣券、新人券、品类券各取代表。叠加组合是重点，多张券能否叠加、叠加顺序、互斥规则，组合多时用正交表减少用例。金额计算是核心断言，要逐条核对优惠后的应付金额、分摊到商品的金额、退款时券怎么退。异常和规则冲突要覆盖：券过期、未达门槛、限定品类不符、重复使用、叠加超出上限、支付失败券是否释放。"
+    },
+    {
+      "id": "TD-S-003",
+      "position": "qa-test",
+      "category": "场景题",
+      "tags": [
+        "接口测试",
+        "异常场景"
+      ],
+      "difficulty": 2,
+      "question": "支付接口调用失败和重试的场景，你会怎么测试？",
+      "key_points": [
+        "测各种失败原因",
+        "测重试机制是否正确",
+        "重点测幂等性",
+        "测数据一致性",
+        "要验证状态流转是否正确"
+      ],
+      "follow_ups": [
+        "为什么要重点测幂等？",
+        "重试导致重复扣款怎么测出来？"
+      ],
+      "good_answer": "支付接口失败和重试我会覆盖几类场景。失败原因：网络超时、余额不足、支付渠道返回失败、签名错误、参数错误，每种看接口返回的错误码是否合理。重试机制：失败后自动重试次数、间隔、最终失败的提示是否符合预期。幂等性是重点，同一个订单号重复发起支付，只能扣一次款、生成一笔交易记录，这是资金安全底线。数据一致性：支付成功后订单状态、支付记录、账户余额要一致，失败回滚也要干净。状态流转：待支付、支付中、已支付、已取消、已退款之间的流转是否合法。"
+    },
+    {
+      "id": "TD-S-004",
+      "position": "qa-test",
+      "category": "场景题",
+      "tags": [
+        "自动化与单元测试",
+        "场景设计"
+      ],
+      "difficulty": 3,
+      "question": "需求频繁变更时，你怎么维护自动化用例不至于崩掉？",
+      "key_points": [
+        "用例分层隔离变化",
+        "页面对象模式封装",
+        "只断言核心字段",
+        "数据驱动外置",
+        "定期清理失效用例"
+      ],
+      "follow_ups": [
+        "怎么降低用例和实现的耦合？",
+        "变更太频繁还要不要做自动化？"
+      ],
+      "good_answer": "需求频繁变更时自动化确实容易崩，关键是降低用例和实现的耦合。我的做法一是分层，把公共操作、业务对象、测试用例分开，界面或接口变了只改底层封装，上层用例少动。二是用页面对象模式，界面元素定位集中管理，元素变了改一处。三是断言只盯核心字段和业务结果，不断言易变的展示细节，这样页面调整不会大面积失败。四是数据驱动，把测试数据外置到文件，改数据不改脚本。五是定期清理，长期不跑或频繁误报的用例该删就删，别让坏用例拖累整体。"
+    },
+    {
+      "id": "TD-S-005",
+      "position": "qa-test",
+      "category": "场景题",
+      "tags": [
+        "性能测试",
+        "场景设计"
+      ],
+      "difficulty": 3,
+      "question": "一个秒杀活动上线前，你会怎么设计压测方案？",
+      "key_points": [
+        "明确压测目标指标",
+        "模拟真实用户场景",
+        "构造足量数据",
+        "设计渐变加压",
+        "关注库存一致性"
+      ],
+      "follow_ups": [
+        "秒杀场景和普通压测有什么不同？",
+        "怎么验证超卖问题？"
+      ],
+      "good_answer": "秒杀压测我会先和业务确认目标，比如预计多少用户同时抢、峰值 TPS、响应时间要求。场景设计要模拟真实行为，用户进来先浏览商品、刷新库存、点抢购、下单支付，不是单纯压一个接口。数据方面要准备足量商品库存和用户账号，数据量不够压不出真实瓶颈。加压方式用渐变，从低并发逐步加到目标峰值再往上压，观察响应时间和吞吐量拐点，找到系统容量边界。秒杀的特殊性是瞬间超高并发和库存扣减的正确性，所以除了性能指标，我特别关注超卖和少卖：压测后核对实际成交数和库存扣减是否一致，有没有卖出超过库存。"
+    },
+    {
+      "id": "TD-S-006",
+      "position": "qa-test",
+      "category": "场景题",
+      "tags": [
+        "缺陷与流程",
+        "场景设计"
+      ],
+      "difficulty": 3,
+      "question": "上线前发现一个严重缺陷，但发布时间不能改，你怎么处理？",
+      "key_points": [
+        "先评估缺陷影响范围",
+        "和团队评估风险",
+        "找规避或降级方案",
+        "确认是否阻塞发布",
+        "做好回滚预案"
+      ],
+      "follow_ups": [
+        "怎么说服团队延期或带病上线？",
+        "这个决策该由谁拍板？"
+      ],
+      "good_answer": "遇到这种情况我不会自己拍板，而是先把信息摊开。第一步快速评估缺陷的严重程度和影响范围：影响哪些用户、什么场景触发、有没有规避办法、发生概率多高。第二步拉产品、开发、测试一起评估风险，摆出事实：如果带病上线可能出什么问题、影响多大。第三步找规避方案，比如功能开关关掉出问题的一小块、降级处理、加配置绕过，把风险降到可接受。第四步给出建议并明确谁拍板，一般发布决策由产品或项目负责人定，测试负责提供准确的风险信息，不越权决定但也不能隐瞒风险。"
+    },
+    {
+      "id": "TD-B-001",
+      "position": "qa-test",
+      "category": "行为题",
+      "tags": [
+        "测试基础",
+        "行为面试"
+      ],
+      "difficulty": 2,
+      "question": "你为什么选择测试开发这个方向？",
+      "key_points": [
+        "说明兴趣来源",
+        "讲能力和方向匹配",
+        "讲对测试价值的理解",
+        "结合经历佐证",
+        "表达成长意愿"
+      ],
+      "follow_ups": [
+        "你觉得测试和开发哪个更重要？",
+        "测试开发需要写代码你怎么看？"
+      ],
+      "good_answer": "我选择测试开发有几个原因。首先是兴趣，我喜欢找问题、抠细节，享受把一个隐蔽的 bug 挖出来的成就感，这和测试的工作方式很契合。其次我理解测试不是简单地点点点，好的测试要懂业务、懂技术、能写工具提升效率，测试开发正好把我的编程能力和质量意识结合起来。我理解测试的价值在于它是上线前最后一道关，能帮团队把风险挡在前面，这份责任感我很认同。我之前自己写过小脚本批量校验数据，感受到自动化带来的效率提升，就更想往这个方向深入。"
+    },
+    {
+      "id": "TD-B-002",
+      "position": "qa-test",
+      "category": "行为题",
+      "tags": [
+        "用例设计",
+        "行为面试"
+      ],
+      "difficulty": 2,
+      "question": "讲一次你设计得最全面的一组用例，你是怎么做到的？",
+      "key_points": [
+        "说明场景和复杂度",
+        "讲设计思路和方法",
+        "讲覆盖的维度",
+        "讲发现的问题",
+        "能说出复盘总结的要点"
+      ],
+      "follow_ups": [
+        "你怎么衡量这组用例够全面？",
+        "有没有遗漏后来补上的？"
+      ],
+      "good_answer": "我印象深的是给一个注册登录模块设计用例。那个功能看着简单，但涉及校验、安全、状态，我决定做全面。方法上我先拆功能点列清单，再分类设计：正向流程、输入校验用等价类和边界值、安全用注入和越权、异常用并发和过期、兼容用不同浏览器。我还特意列了容易被忽略的点，比如密码明文、失败锁定、session 失效。设计完我做了自我审查，对照需求逐条勾，确认每个需求点都有用例覆盖，还找同学交叉评审查漏。这组用例最后发现了一个密码输错次数没有锁定的安全问题。"
+    },
+    {
+      "id": "TD-B-003",
+      "position": "qa-test",
+      "category": "行为题",
+      "tags": [
+        "接口测试",
+        "行为面试"
+      ],
+      "difficulty": 2,
+      "question": "你和开发对接口行为的理解不一致时，怎么沟通解决？",
+      "key_points": [
+        "先自查自己的理解",
+        "拿文档和证据对齐",
+        "就事论事沟通",
+        "必要时升级确认",
+        "达成共识后更新文档"
+      ],
+      "follow_ups": [
+        "如果最后证明是你错了呢？",
+        "怎么避免以后再出现分歧？"
+      ],
+      "good_answer": "遇到接口理解不一致，我先自查，把接口文档、实际请求响应、需求说明都翻一遍，确认自己理解有没有偏差，不急着下结论。然后拿具体证据和开发沟通，比如这个字段文档写的是必填但实现里可以为空，用实际响应截图说话，就事论事讨论，不掺杂情绪。如果双方各执一词，我会拉产品一起确认需求到底要什么，以需求为准，必要时升级到评审。如果最后证明是我理解错了，我会直接承认，感谢对方澄清，并把我错误的点记下来。达成一致后我会推动更新接口文档，把这次的分歧点写清楚，避免后面再有人踩。"
+    },
+    {
+      "id": "TD-B-004",
+      "position": "qa-test",
+      "category": "行为题",
+      "tags": [
+        "自动化与单元测试",
+        "行为面试"
+      ],
+      "difficulty": 2,
+      "question": "讲一次你自学自动化工具或框架的经历？",
+      "key_points": [
+        "说明学习动机",
+        "讲学习路径和资源",
+        "能讲清自己是怎么实践的",
+        "讲遇到的困难",
+        "讲学成后的应用"
+      ],
+      "follow_ups": [
+        "自学时怎么判断自己学对了？",
+        "遇到看不懂的文档怎么办？"
+      ],
+      "good_answer": "我自学 Python 和 pytest 做接口自动化，是因为看到团队回归测试很累，想用工具改善。学习路径上我先补了 Python 基础语法，再学 requests 发请求、pytest 组织用例，然后学数据驱动和报告。资源主要看官方文档、搜实战博客，还照着一个开源项目练手。实践很重要，我拿手头真实接口写脚本，边写边查，遇到问题解决后印象特别深。过程中最大的困难是框架分层和 fixture 的理解，一开始全写在一个文件里，很乱，后来慢慢拆成公共层、业务层、用例层才清晰。"
+    },
+    {
+      "id": "DA-T-001",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "SQL 与优化",
+        "SQL基础"
+      ],
+      "difficulty": 1,
+      "question": "SQL 里的多表连接有哪些类型，区别是什么？",
+      "key_points": [
+        "内连接只返回匹配的记录",
+        "左连接保留左表全部行",
+        "右连接保留右表全部行",
+        "全连接保留两边所有行",
+        "交叉连接产生笛卡尔积"
+      ],
+      "follow_ups": [
+        "左连接和内连接结果有什么不同？",
+        "什么时候会产生笛卡尔积？"
+      ],
+      "good_answer": "多表连接主要有几种。内连接只返回两表条件匹配的记录，任何一边没有匹配就不出现在结果里。左连接以左表为主，左表的行全部保留，右表匹配不到就填 NULL。右连接相反，保留右表全部行。全连接保留两边所有行，匹配不到的地方填 NULL，MySQL 原生不支持，一般用左连接加 UNION 模拟。交叉连接不带条件，产生两表行数的笛卡尔积，实际业务里很少直接用，往往是忘了写关联条件导致的性能事故。享受较多的是内连接和左连接。"
+    },
+    {
+      "id": "DA-T-002",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "SQL 与优化",
+        "SQL基础"
+      ],
+      "difficulty": 1,
+      "question": "子查询和连接查询该怎么选，各自适合什么情况？",
+      "key_points": [
+        "子查询是嵌套在查询里的查询",
+        "连接查询按条件关联多表",
+        "需要展示多表字段用连接",
+        "只要判断或标量子查询更简",
+        "连接通常比相关子查询快"
+      ],
+      "follow_ups": [
+        "相关子查询为什么慢？",
+        "什么情况下必须用子查询？"
+      ],
+      "good_answer": "子查询是嵌套在主查询里的查询，连接查询是通过 JOIN 按条件把多张表关联起来。选择上，如果要同时展示多张表的字段，用连接查询更自然。如果只是要判断存在性、取一个聚合标量值、或者作为过滤条件，子查询写起来更简洁。性能上一般连接查询更优，尤其是相关子查询，主查询每处理一行都要执行一次子查询，数据量大时非常慢，很多情况能改写成连接。比如查有订单的用户，用 IN 子查询或 EXISTS，往往可以改写成内连接去重。但有些场景子查询不可替代，比如结果作为计算字段、或者多层嵌套的复杂逻辑。"
+    },
+    {
+      "id": "DA-T-003",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "SQL 与优化",
+        "窗口函数"
+      ],
+      "difficulty": 3,
+      "question": "聚合函数和窗口函数有什么区别，窗口函数怎么用？",
+      "key_points": [
+        "聚合函数把多行合成一行",
+        "窗口函数不减少行数",
+        "窗口函数能分组内排序",
+        "常见有row_number和rank",
+        "partition by定义窗口范围"
+      ],
+      "follow_ups": [
+        "row_number和rank有什么区别？",
+        "怎么用窗口函数取每组第一？"
+      ],
+      "good_answer": "聚合函数比如 SUM、COUNT，是把多行聚合成一行结果，原来的行明细就没了。窗口函数不一样，它在保留每一行明细的同时，附加一个窗口计算的结果，行数不减少。语法是函数名加 OVER 子句，OVER 里用 PARTITION BY 分组、ORDER BY 排序，还能用 ROWS 指定窗口范围。常见的有 ROW_NUMBER 给每行编号、RANK 和 DENSE_RANK 做排名、LAG 和 LEAD 取前后行、SUM 加 OVER 做累计。"
+    },
+    {
+      "id": "DA-T-004",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "数据建模",
+        "建模基础"
+      ],
+      "difficulty": 1,
+      "question": "数据库范式设计的基本原则是什么，为什么要满足范式？",
+      "key_points": [
+        "范式是为了减少数据冗余",
+        "一范式要求字段原子性",
+        "二范式消除部分依赖",
+        "三范式消除传递依赖",
+        "高范式减少更新异常"
+      ],
+      "follow_ups": [
+        "满足范式一定好吗？",
+        "什么时候要故意反范式？"
+      ],
+      "good_answer": "范式是关系型数据库设计的规范，目的是减少数据冗余、避免更新插入删除异常。一范式要求每个字段不可再分，保持原子性。二范式在满足一范式基础上，非主键字段要完全依赖主键，不能只依赖联合主键的一部分，消除部分依赖。三范式在二范式基础上，非主键字段不能传递依赖主键，也就是不能依赖另一个非主键字段。满足范式能让数据结构清晰、冗余少，改一处数据不用改多处。但范式不是越高越好，过度范式化会让查询需要关联很多表，性能下降。实际数仓和分析场景经常故意反范式，比如维度表做宽表、适当冗余字段，用空间换查询效率。"
+    },
+    {
+      "id": "DA-T-005",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "数据建模",
+        "维度建模"
+      ],
+      "difficulty": 3,
+      "question": "星型模型和雪花模型有什么区别，怎么选？",
+      "key_points": [
+        "星型模型维度表直接连事实表",
+        "雪花模型维度表再细分",
+        "星型模型表结构更简单",
+        "雪花模型冗余少但关联多",
+        "数仓分析常用星型模型"
+      ],
+      "follow_ups": [
+        "为什么数仓偏爱星型模型？",
+        "事实表和维度表分别存什么？"
+      ],
+      "good_answer": "星型模型和雪花模型是维度建模的两种结构。星型模型以事实表为中心，周围直接挂一圈维度表，维度表不再往下细分，形状像星星。雪花模型是把星型里的维度表进一步规范化拆分，比如时间维度拆出年月，维度表之间形成层级，形状像雪花。区别上，星型模型结构简单、关联少、查询快，但维度表有冗余；雪花模型冗余少、结构规范，但查询要关联更多表，性能差一些。数仓分析场景偏爱星型模型，因为分析查询看重性能，维度表数据量相对小，冗余点可接受，而且结构简单业务人员容易理解。"
+    },
+    {
+      "id": "DA-T-006",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "数据建模",
+        "维度建模"
+      ],
+      "difficulty": 3,
+      "question": "缓慢变化维是什么，怎么处理维度属性的变化？",
+      "key_points": [
+        "缓慢变化维指属性随时间变化",
+        "类型一直接覆盖旧值",
+        "类型二保留历史新增行",
+        "类型三加字段存新旧值",
+        "选型看是否要历史追溯"
+      ],
+      "follow_ups": [
+        "类型一和类型二有什么区别？",
+        "怎么判断一个维度该用哪种？"
+      ],
+      "good_answer": "缓慢变化维指的是维度表的属性会随时间缓慢变化，比如用户的所在城市、商品的分类，和事实表里频繁变化的度量不同。处理方式有几种经典类型。类型一是直接覆盖旧值，简单但不保留历史，改完查历史数据会用新属性，适合不关心历史的场景。类型二是保留历史，发生变化时新增一行，用生效时间、失效时间和版本号区分，事实表关联时按时间找到当时有效的维度行，能完整追溯历史。类型三是加字段同时存旧值和新值，只保留两版。"
+    },
+    {
+      "id": "DA-T-007",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "Python 数据处理",
+        "pandas基础"
+      ],
+      "difficulty": 1,
+      "question": "pandas 常用的数据结构有哪些，基本操作有哪些？",
+      "key_points": [
+        "Series是一维带索引数组",
+        "DataFrame是二维表格",
+        "支持选择过滤和分组",
+        "能读写多种格式文件",
+        "缺失值用NaN表示"
+      ],
+      "follow_ups": [
+        "Series和DataFrame什么关系？",
+        "怎么选取DataFrame的列？"
+      ],
+      "good_answer": "pandas 最核心的两个数据结构是 Series 和 DataFrame。Series 是一维的带标签数组，可以理解为带索引的一列数据；DataFrame 是二维的表格结构，由多个 Series 组成，有行索引和列名。基本操作包括：选择数据用 loc 按标签、iloc 按位置；过滤用布尔条件；分组聚合用 groupby 加聚合函数；表连接用 merge 或 join；重塑用 pivot_table、melt；缺失值用 isnull、fillna、dropna 处理。"
+    },
+    {
+      "id": "DA-T-008",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "Python 数据处理",
+        "数据清洗"
+      ],
+      "difficulty": 2,
+      "question": "数据里的缺失值和异常值怎么处理？",
+      "key_points": [
+        "缺失值可以删除或填充",
+        "填充用均值中位数众数",
+        "异常值先识别再决定",
+        "删除数据要谨慎",
+        "处理要记录和说明"
+      ],
+      "follow_ups": [
+        "什么情况删除缺失值不合适？",
+        "怎么识别异常值？"
+      ],
+      "good_answer": "缺失值处理有删除和填充两类。删除适用于缺失比例很低且数据量大，直接 dropna；但如果缺失集中在某些群体，删除会造成样本偏差，就不合适。填充常用均值、中位数、众数，数值型看分布，偏态用中位数更稳健，类别型用众数或单独标一个未知类；时间序列数据可以用前后值填充。更高级的可以用模型预测填充。异常值要先识别，常用方法是看箱线图的四分位距、用 3sigma 原则、或者业务规则判断。"
+    },
+    {
+      "id": "DA-T-009",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "Python 数据处理",
+        "数据处理"
+      ],
+      "difficulty": 3,
+      "question": "用 pandas 怎么做分组聚合和多表连接？",
+      "key_points": [
+        "groupby实现分组聚合",
+        "agg支持多聚合函数",
+        "merge按关键字段连接",
+        "连接要指定how类型",
+        "注意连接导致行数膨胀"
+      ],
+      "follow_ups": [
+        "merge的how参数有哪些？",
+        "分组后怎么对多列做不同聚合？"
+      ],
+      "good_answer": "pandas 里分组聚合用 groupby。按某列分组后可以对其他列做 sum、mean、count 等聚合，用 agg 还能一次对多列做不同聚合，比如 agg({'金额':'sum','用户id':'count'})，也可以用自定义函数。分组后想保留分组列可以 reset_index。多表连接用 merge，按 on 指定的关键字段关联，how 参数控制连接类型，有 inner、left、right、outer，对应 SQL 里的内连接、左连接等，默认是 inner。"
+    },
+    {
+      "id": "DA-T-010",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "数仓与ETL",
+        "数仓分层"
+      ],
+      "difficulty": 3,
+      "question": "数据仓库为什么要分层，常见的层各有什么职责？",
+      "key_points": [
+        "分层让数据结构清晰",
+        "ODS存原始原始数据",
+        "DWD存清洗后明细",
+        "DWS做轻度汇总",
+        "ADS面向应用报表"
+      ],
+      "follow_ups": [
+        "分层的最大好处是什么？",
+        "DWD和DWS有什么区别？"
+      ],
+      "good_answer": "数仓分层是为了把复杂的数据处理过程拆成清晰的阶段，每层职责单一，便于维护和复用。常见分层：ODS 是贴源层，存原始数据，基本和源系统一致，做备份和溯源用；DWD 是明细数据层，对 ODS 清洗、去重、规范化后形成干净的明细事实；DWS 是汇总数据层，按主题做轻度汇总，比如按用户、按天的聚合，服务上层分析；ADS 是应用数据层，面向具体报表和应用的宽表结果，直接给前端或业务用。有的还分 DIM 维度层单独存维度表。分层最大的好处是解耦和复用：底层数据清洗一次，上层多个应用共享，避免重复加工；"
+    },
+    {
+      "id": "DA-T-011",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "数仓与ETL",
+        "ETL设计"
+      ],
+      "difficulty": 3,
+      "question": "ETL 任务怎么保证幂等，为什么幂等很重要？",
+      "key_points": [
+        "幂等指重复执行结果一致",
+        "用分区覆盖避免重复追加",
+        "先删除再写入目标分区",
+        "用主键去重合并",
+        "幂等便于失败重跑"
+      ],
+      "follow_ups": [
+        "为什么ETL必须支持重跑？",
+        "怎么设计才能天然幂等？"
+      ],
+      "good_answer": "幂等是指任务重复执行多次，结果和执行一次一样，不会重复计算或重复写入。ETL 必须幂等，因为调度失败、上游补数、机器故障都要重跑，不幂等就会导致数据重复、统计翻倍。保证幂等的常见做法：一是按分区处理，写之前先删除目标分区当天数据再写入，或者用 INSERT OVERWRITE 覆盖分区，这样重跑还是那份数据；二是用主键或唯一键做 MERGE，存在就更新不存在就插入；三是记录水位线或批次号，只处理新增数据。最推荐的是分区覆盖模式，天然幂等，重跑无副作用。"
+    },
+    {
+      "id": "DA-T-012",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "数仓与ETL",
+        "调度"
+      ],
+      "difficulty": 3,
+      "question": "ETL 的调度依赖和失败重跑怎么设计？",
+      "key_points": [
+        "按依赖顺序编排任务",
+        "上游成功才触发下游",
+        "失败要能定位到根因",
+        "支持按分区补数重跑",
+        "关键任务要告警"
+      ],
+      "follow_ups": [
+        "上游数据延迟怎么办？",
+        "怎么避免下游读到半成品数据？"
+      ],
+      "good_answer": "ETL 调度要保证任务按依赖顺序执行。我会用调度工具把任务编成有向无环图，明确上下游依赖，只有上游成功且数据就绪，下游才触发。失败处理上，任务失败要能定位到是哪个节点、什么原因，支持从失败节点重跑而不是全链路重来。重跑要按分区补数，指定日期范围重新执行，依赖幂等设计保证不出错。避免下游读到半成品数据，关键是上游任务成功才置就绪状态，下游读的是上游写完整后的分区，可以用分区就绪标记或依赖检查来控制。"
+    },
+    {
+      "id": "DA-T-013",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "数据质量",
+        "质量校验"
+      ],
+      "difficulty": 3,
+      "question": "数据校验规则怎么设计，通常校验哪些维度？",
+      "key_points": [
+        "校验完整性看是否缺失",
+        "校验准确性看是否合理",
+        "校验一致性看关联匹配",
+        "校验及时性看是否按时",
+        "校验唯一性看有无重复"
+      ],
+      "follow_ups": [
+        "校验规则放在哪个环节？",
+        "校验发现问题怎么处理？"
+      ],
+      "good_answer": "数据校验规则通常围绕几个维度设计。完整性：关键字段是否为空、记录数是否符合预期。准确性：值是否在合理范围、格式是否正确、枚举值是否合法，比如年龄不能是负数。一致性：关联表之间是否能对上、同一指标在不同表是否一致、汇总值是否等于明细之和。及时性：数据是否按时产出、时间戳是否合理。唯一性：主键是否重复、有没有重复记录。规则要落在 ETL 的关键节点，源数据入 ODS 时校验原始数据质量，清洗后校验清洗效果，产出 ADS 后校验最终结果，越早发现问题越好。"
+    },
+    {
+      "id": "DA-T-014",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "数据质量",
+        "异常排查"
+      ],
+      "difficulty": 3,
+      "question": "报表数据突然异常，你会怎么定位和排查？",
+      "key_points": [
+        "先确认异常现象和范围",
+        "看上游数据是否变化",
+        "查ETL任务是否失败",
+        "核对口径是否变更",
+        "逐层回溯定位节点"
+      ],
+      "follow_ups": [
+        "怎么快速缩小排查范围？",
+        "排查完怎么防止再次发生？"
+      ],
+      "good_answer": "报表数据突然异常，我排查的思路是自顶向下、逐层回溯。第一步确认异常现象：哪个指标、偏离多少、从什么时候开始、是全部还是部分维度，先把范围框定。第二步看上游，最近源数据有没有突变、上游表数据量是否异常、上游任务有没有重跑或延迟。第三步查 ETL，相关任务有没有失败、有没有改代码、分区是不是写错或重复。第四步核对口径，是不是有人改了计算逻辑或维度定义，这类变更经常导致数字突变。定位时我喜欢用对比法，把异常和正常时期的数据拉出来对比，看是哪个环节开始分叉，快速缩小范围。"
+    },
+    {
+      "id": "DA-T-015",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "数据质量",
+        "数据血缘"
+      ],
+      "difficulty": 2,
+      "question": "什么是数据血缘，它对保障口径一致有什么用？",
+      "key_points": [
+        "数据血缘记录数据来龙去脉",
+        "能追溯字段来源",
+        "能看上下游影响",
+        "口径变更时评估影响面",
+        "便于排查问题定位"
+      ],
+      "follow_ups": [
+        "数据血缘在实际工作中怎么用？",
+        "没有血缘工具怎么办？"
+      ],
+      "good_answer": "数据血缘是记录数据从哪来、经过哪些加工、流到哪些下游的关系，相当于数据的家谱。它能追溯一个字段的来源是哪个源表的哪个字段，也能反向看一个表被哪些下游任务依赖。对口径一致的价值在于：当一个指标口径要变更时，通过血缘能立刻知道影响到哪些下游报表和任务，避免改了一处漏了其他地方导致口径不一致；出问题时也能顺着血缘快速定位是哪一层引入的错误。实际工作中，改指标口径前我会先查血缘评估影响面，通知相关下游一起改。"
+    },
+    {
+      "id": "DA-T-016",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "业务与指标",
+        "指标口径"
+      ],
+      "difficulty": 3,
+      "question": "指标口径怎么定义和维护，才能保证大家算的一致？",
+      "key_points": [
+        "口径要明确统计范围",
+        "说清计算规则和公式",
+        "明确时间维度和粒度",
+        "口径变更要评审同步",
+        "沉淀到指标字典管理"
+      ],
+      "follow_ups": [
+        "DAU和MAU口径有什么讲究？",
+        "两个部门算出的数不一致怎么解决？"
+      ],
+      "good_answer": "指标要保证算得一致，关键是口径定义清楚并统一管理。一个完整的口径要说清几件事：统计范围，哪些用户、哪些业务算进来，哪些排除；计算公式，比如活跃的定义是什么行为、阈值多少；时间维度，是自然日还是滚动 24 小时，时区怎么算；统计粒度，按用户去重还是按设备。口径要沉淀到指标字典里，形成唯一权威定义，谁都能查。维护上，口径变更必须经过评审，评估对下游的影响，达成一致后统一发布，并标注生效时间，不能各改各的。"
+    },
+    {
+      "id": "DA-T-017",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "业务与指标",
+        "埋点"
+      ],
+      "difficulty": 3,
+      "question": "埋点数据怎么保证准确可靠？",
+      "key_points": [
+        "埋点前明确采集需求",
+        "规范事件和参数命名",
+        "上线前测试验证",
+        "监控数据量和异常",
+        "区分客户端服务端埋点"
+      ],
+      "follow_ups": [
+        "埋点数据丢失怎么排查？",
+        "客户端和服务端埋点各有什么优劣？"
+      ],
+      "good_answer": "埋点数据准确要先从规范做起。采集前明确每个事件要采什么、为什么要采，避免滥采和漏采。事件名和参数命名要规范统一，否则后期分析对不上。埋点上线前必须测试，触发操作看事件有没有上报、参数对不对、有没有重复上报，这是最容易出问题的一环。上线后要监控，看数据量是否突然涨跌、字段缺失率是否升高，异常及时告警。客户端埋点是前端上报，好处是能采到交互细节，缺点是依赖网络、可能被拦截、容易丢失；服务端埋点更可靠、数据更准，但采不到前端交互。关键指标我倾向服务端埋点保证准确，用户交互行为用客户端补充。"
+    },
+    {
+      "id": "DA-T-018",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "大数据基础",
+        "Spark Hive"
+      ],
+      "difficulty": 3,
+      "question": "Spark SQL 和 Hive SQL 有什么区别？",
+      "key_points": [
+        "Hive基于MapReduce较慢",
+        "Spark基于内存计算更快",
+        "Spark支持迭代计算",
+        "语法上大体兼容",
+        "适用场景和性能不同"
+      ],
+      "follow_ups": [
+        "为什么Spark比Hive快？",
+        "什么场景还用Hive？"
+      ],
+      "good_answer": "Spark SQL 和 Hive SQL 语法上大体兼容，很多查询写法一样，但底层执行引擎不同。Hive 基于 MapReduce，每个阶段都要落盘读写 HDFS，磁盘 IO 多，速度慢，适合超大数据的离线批处理。Spark 基于内存计算，中间结果尽量放内存，避免反复落盘，速度快很多，尤其适合需要多轮迭代的计算和交互式查询。Spark 还支持 DataFrame 优化和atalyst 优化器，性能更好。区别上，Hive 胜在稳定、成熟、对资源要求低，超大任务跑得稳；"
+    },
+    {
+      "id": "DA-T-019",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "大数据基础",
+        "Hive"
+      ],
+      "difficulty": 1,
+      "question": "Hive 分区表的作用是什么，使用时要注意什么？",
+      "key_points": [
+        "分区能减少查询扫描范围",
+        "按分区字段组织目录",
+        "查询带分区条件更高效",
+        "分区粒度要合适",
+        "小心分区过多和小文件"
+      ],
+      "follow_ups": [
+        "为什么要按日期分区？",
+        "分区和分桶有什么区别？"
+      ],
+      "good_answer": "Hive 分区表是按分区字段把数据分成不同目录存储，比如按日期分区，每天的数据放在独立目录。作用是查询时如果带了分区条件，只扫描相关分区，不用扫全表，大幅提升查询效率，尤其数据量很大时。按日期分区是最常见的，因为大多数分析都按时间范围查。使用要注意几点：分区粒度要合适，按天分区常见，太细会产生海量分区和小文件，太粗剪枝效果差；查询尽量带分区条件，不带就退化成全表扫描；分区字段是虚拟列，数据文件里通常不包含它。分区和分桶的区别是，分区是按字段值分目录，粗粒度裁剪；"
+    },
+    {
+      "id": "DA-T-020",
+      "position": "data-dev",
+      "category": "技术知识",
+      "tags": [
+        "大数据基础",
+        "生态"
+      ],
+      "difficulty": 2,
+      "question": "Hadoop 和 Spark 各自解决什么问题，两者什么关系？",
+      "key_points": [
+        "Hadoop提供分布式存储HDFS",
+        "Hadoop提供计算框架MapReduc",
+        "Spark解决计算效率问题",
+        "Spark可基于HDFS存储",
+        "两者常配合而非替代"
+      ],
+      "follow_ups": [
+        "Spark会取代Hadoop吗？",
+        "HDFS在Spark生态里是什么角色？"
+      ],
+      "good_answer": "Hadoop 和 Spark 解决的是不同层面的问题。Hadoop 核心是两件事：HDFS 提供分布式存储，把大文件切成块存到多台机器；MapReduce 提供分布式计算框架。Spark 主要解决计算效率问题，它不自己提供存储，而是读取 HDFS 或其他存储的数据，用内存计算加速处理。两者关系是配合多于替代：很多集群用 HDFS 做底层存储、YARN 做资源调度，Spark 跑在上面做计算。"
+    },
+    {
+      "id": "DA-P-001",
+      "position": "data-dev",
+      "category": "项目经历深挖",
+      "tags": [
+        "SQL 与优化",
+        "项目经历"
+      ],
+      "difficulty": 2,
+      "question": "讲一次你做 SQL 慢查询优化的经历，怎么定位和解决的？",
+      "key_points": [
+        "说明慢查询现象",
+        "用执行计划定位",
+        "分析索引和写法",
+        "说明优化措施",
+        "讲优化效果数据"
+      ],
+      "follow_ups": [
+        "优化后性能提升多少？",
+        "如果加索引没用怎么办？"
+      ],
+      "good_answer": "上个项目有个报表查询要十几秒，我负责优化。定位上我先用慢查询日志抓到那条 SQL，用 EXPLAIN 看执行计划，发现 type 是 ALL，全表扫描了几百万行，key 是空的没走索引。分析下来有两个问题：一是 where 条件里的字段没有索引，二是有个 like 前置百分号导致即使有索引也用不上。措施上，我给高频过滤字段建了复合索引，注意最左前缀顺序把区分度高的放前面；把 like 前置百分号的查询改成用全文索引或者调整业务逻辑避免；还把子查询改成了 join。"
+    },
+    {
+      "id": "DA-P-002",
+      "position": "data-dev",
+      "category": "项目经历深挖",
+      "tags": [
+        "数据建模",
+        "项目经历"
+      ],
+      "difficulty": 2,
+      "question": "讲一次你参与数据表设计的经历，怎么确定表结构的？",
+      "key_points": [
+        "说明业务场景",
+        "讲需求到模型的转化",
+        "讲范式和冗余权衡",
+        "讲主键索引设计",
+        "讲上线后的调整"
+      ],
+      "follow_ups": [
+        "表设计时踩过什么坑？",
+        "怎么判断表设计好不好？"
+      ],
+      "good_answer": "我参与过一个活动报名系统的数据表设计。先和业务澄清需求，梳理出用户、活动、报名记录几个核心实体，画出实体关系。然后把实体转成表，用户表、活动表、报名表，报名表作为关联表记录用户和活动的多对多关系，外键关联。字段设计上我按范式来，避免冗余，但活动参与人数这种高频统计字段做了适度冗余，放在活动表里用触发器或任务维护，避免每次现算。主键用自增 id，在常用查询字段上建索引。设计时我特意预留了扩展字段和状态字段。"
+    },
+    {
+      "id": "DA-P-003",
+      "position": "data-dev",
+      "category": "项目经历深挖",
+      "tags": [
+        "Python 数据处理",
+        "项目经历"
+      ],
+      "difficulty": 2,
+      "question": "讲一次你用 pandas 完成的数据处理任务？",
+      "key_points": [
+        "说明任务背景和目标",
+        "讲数据来源和读取",
+        "讲清洗处理步骤",
+        "能说明最终输出了什么结果",
+        "讲遇到的问题"
+      ],
+      "follow_ups": [
+        "数据量太大pandas吃不消怎么办？",
+        "怎么保证处理正确？"
+      ],
+      "good_answer": "有次运营要给一批用户发券，需要我从几万行历史订单里筛出符合条件的用户并算出每人消费总额。我用 pandas 完成。先读 CSV 和数据库导出的订单表，检查数据质量，发现有空值和重复订单，先去重、填缺失。然后按用户 id 分组聚合算消费总额，用 groupby 加 agg。接着用布尔过滤筛出金额达标的用户，再用 merge 关联用户信息表拿到联系方式，最后导出成 Excel 给运营。过程中遇到中文编码问题，读取时指定了 gbk 编码解决。"
+    },
+    {
+      "id": "DA-P-004",
+      "position": "data-dev",
+      "category": "项目经历深挖",
+      "tags": [
+        "Python 数据处理",
+        "项目经历"
+      ],
+      "difficulty": 3,
+      "question": "你处理过比较大规据的数据吗，怎么解决的？",
+      "key_points": [
+        "说明数据规模和瓶颈",
+        "能讲清优化的整体思路",
+        "讲用什么工具或分块",
+        "能说明最终的结果数据",
+        "能总结出可复用的经验"
+      ],
+      "follow_ups": [
+        "pandas处理大数据有哪些限制？",
+        "什么时候该换Spark？"
+      ],
+      "good_answer": "有次要处理上千万行的日志，用普通 pandas 直接读内存爆了。我先分析瓶颈，主要是数据量大、一次性载入内存放不下。解决办法几个：一是分块读取，用 read_csv 的 chunksize 参数分批处理，每批处理完累加结果再释放内存；二是只读取需要的列，用 usecols 减少内存占用；三是把数据类型降精度，比如 float64 改 float32、object 改 category，能省不少内存；四是把能下推的聚合放到数据库 SQL 里做，数据库处理完再给 pandas 小结果。"
+    },
+    {
+      "id": "DA-P-005",
+      "position": "data-dev",
+      "category": "项目经历深挖",
+      "tags": [
+        "数仓与ETL",
+        "项目经历"
+      ],
+      "difficulty": 3,
+      "question": "讲一次你搭建或改造 ETL 流程的经历？",
+      "key_points": [
+        "说明原有问题和目标",
+        "能讲清架构是怎么设计的",
+        "讲幂等和调度",
+        "能说明数据校验是怎么做的",
+        "能给出改造后的效果数据"
+      ],
+      "follow_ups": [
+        "改造过程中最大的困难是什么？",
+        "怎么保证切换不影响下游？"
+      ],
+      "good_answer": "之前项目的 ETL 是散落的脚本靠 crontab 定时跑，经常失败没人知道、数据重复、依赖乱。我负责改造成规范流程。目标是可调度、可监控、可重跑。架构上我按 ODS、DWD、DWS、ADS 分层重构，每层任务处理一个分区，输出覆盖写保证幂等。用调度工具编排依赖，上游成功才触发下游，失败告警到群里。加了数据校验节点，产出后核对记录数和关键指标，异常就阻断。改造最大的困难是要边跑边迁，不能停业务，我采取双跑策略，新旧流程同时跑一段时间，对账确认一致后逐步切换下游。"
+    },
+    {
+      "id": "DA-P-006",
+      "position": "data-dev",
+      "category": "项目经历深挖",
+      "tags": [
+        "数仓与ETL",
+        "项目经历"
+      ],
+      "difficulty": 3,
+      "question": "讲一次你处理上游数据延迟或数据问题的经历？",
+      "key_points": [
+        "说明问题现象",
+        "能讲清应急处理的具体步骤",
+        "能讲清根因是怎么定位的",
+        "能说明长期的解决方案",
+        "能总结出可复用的经验"
+      ],
+      "follow_ups": [
+        "上游延迟时下游怎么办？",
+        "怎么减少对上游的依赖？"
+      ],
+      "good_answer": "有次上游业务库因为故障补数晚了两小时，导致我们数仓当天的报表没产出，运营早上看数据发现是空的。应急上我先确认上游什么时候能好，同时用昨天的分区数据临时兜底，并在报表上标注数据延迟，避免业务误用旧数据。上游恢复后我按分区重跑整条链路，补齐当天数据。定位根因是上游故障，但我们自己也有问题：没有延迟告警、没有兜底机制、下游强依赖上游实时产出。长期方案我做了几件事：给关键上游任务加就绪监控，延迟超阈值就告警；下游设置等待和超时策略，超时用上一版数据兜底并标记；和上游约定数据 SLA。"
+    },
+    {
+      "id": "DA-P-007",
+      "position": "data-dev",
+      "category": "项目经历深挖",
+      "tags": [
+        "数据质量",
+        "项目经历"
+      ],
+      "difficulty": 3,
+      "question": "讲一次你发现并修复数据质量问题的经历？",
+      "key_points": [
+        "说明如何发现问题",
+        "能讲清排查的过程",
+        "能说明问题的根本原因",
+        "讲修复和回填",
+        "能说出预防复发的措施"
+      ],
+      "follow_ups": [
+        "数据修复时怎么保证不引入新问题？",
+        "怎么评估影响范围？"
+      ],
+      "good_answer": "有次业务反馈用户数比实际多了不少，我去查发现用户表里有重复记录。我是做日常数据核对时对比源库和数仓记录数发现异常的。排查发现是上游同步任务某天失败重跑时，去重逻辑没生效，同一批数据写重复了。根因是同步任务的重跑不幂等，追加写导致重复。修复上我先统计重复的量级和涉及的日期范围，评估影响哪些下游报表，然后用主键去重，保留最新一条，回填修正数仓分区，并通知报表使用方重新看数。修复数据我格外小心，先在小范围验证去重逻辑正确、去重前后总数符合预期，再全量执行，并且备份了原数据以防出错能回滚。"
+    },
+    {
+      "id": "DA-P-008",
+      "position": "data-dev",
+      "category": "项目经历深挖",
+      "tags": [
+        "数据质量",
+        "项目经历"
+      ],
+      "difficulty": 2,
+      "question": "讲一次你建立数据校验规则的经历？",
+      "key_points": [
+        "说明为什么要建校验",
+        "能讲清校验规则怎么设计",
+        "能说明具体的实现方式",
+        "讲发现的问题",
+        "能给出改造后的效果数据"
+      ],
+      "follow_ups": [
+        "校验规则太多拖慢任务怎么办？",
+        "谁来维护这些规则？"
+      ],
+      "good_answer": "项目以前没有系统的数据校验，经常是业务发现数据不对才反馈，很被动。我推动建了一套校验规则。设计上按维度覆盖：完整性查关键字段空值率、唯一性查主键重复、准确性查数值范围和枚举、一致性核对汇总和明细、及时性查产出时间。实现上我把校验做成 ETL 流程里的独立节点，产出数据后自动跑，结果落成质量表，严重的阻断下游、轻微的告警。规则我先从核心表和关键指标下手，不铺太广。上线后确实抓到了几次问题，比如某天订单金额为负、用户 ID 重复，都在业务发现前拦住了。"
+    },
+    {
+      "id": "DA-P-009",
+      "position": "data-dev",
+      "category": "项目经历深挖",
+      "tags": [
+        "业务与指标",
+        "项目经历"
+      ],
+      "difficulty": 3,
+      "question": "讲一次你参与指标口径对齐的经历？",
+      "key_points": [
+        "说明分歧背景",
+        "能讲清口径对齐的过程",
+        "讲如何确认正确口径",
+        "能说出落地的具体措施",
+        "能说明最终的结果数据"
+      ],
+      "follow_ups": [
+        "各方都坚持自己的口径怎么办？",
+        "口径统一后怎么防止再分歧？"
+      ],
+      "good_answer": "有次运营和产品对活跃用户的定义不一致，导致两边报表数字差很多，会上吵起来。我被拉去一起对齐。过程上我先让双方各自说清自己的计算逻辑，把 SQL 摆出来逐条对比，很快定位到差异点：一方把打开 App 就算活跃，另一方要求有核心行为，还有一方的统计周期是自然日、一方是滚动 24 小时。确认正确口径不能谁嗓门大听谁的，我建议以业务目标为准来讨论：这个指标要衡量什么、用来做什么决策，倒推合理的定义。拉上业务负责人拍板后，明确了口径。"
+    },
+    {
+      "id": "DA-P-010",
+      "position": "data-dev",
+      "category": "项目经历深挖",
+      "tags": [
+        "大数据基础",
+        "项目经历"
+      ],
+      "difficulty": 3,
+      "question": "讲一次你使用 Hive 或 Spark 处理实际业务的经历？",
+      "key_points": [
+        "说明业务场景和数据量",
+        "能说明用了哪些技术",
+        "能讲清处理的过程",
+        "讲遇到的问题",
+        "能说明最终的结果数据"
+      ],
+      "follow_ups": [
+        "为什么这个场景用Spark或Hive？",
+        "遇到过数据倾斜吗怎么解决？"
+      ],
+      "good_answer": "上个项目要统计用户行为日志算留存，日志每天几千万行存在 Hive 里。我用 Spark SQL 来处理。过程是从 Hive 表读日志，先清洗过滤无效事件，按用户和日期聚合出每天活跃明细，再用窗口函数算留存。用 Spark 是因为留存要多次关联和迭代，Spark 内存计算比 Hive 的 MapReduce 快很多，原来跑要一小时，Spark 压到十几分钟。过程中遇到数据倾斜，某个热点用户的行为特别多，导致一个任务特别慢拖整体。"
+    },
+    {
+      "id": "DA-S-001",
+      "position": "data-dev",
+      "category": "场景题",
+      "tags": [
+        "SQL 与优化",
+        "场景设计"
+      ],
+      "difficulty": 1,
+      "question": "要统计某 App 的日活跃用户数，你会怎么写 SQL？",
+      "key_points": [
+        "明确活跃的定义",
+        "按日期分区过滤",
+        "对用户去重计数",
+        "注意跨天口径",
+        "按需分端分版本"
+      ],
+      "follow_ups": [
+        "日活统计要注意什么口径？",
+        "怎么算连续活跃？"
+      ],
+      "good_answer": "统计日活我先明确活跃的定义，是打开就算还是要核心行为，这决定了用哪张表哪些事件。假设按有登录事件算，我会从行为日志表里按当天日期分区过滤，用 COUNT DISTINCT user_id 去重计数。要注意几点：同一用户当天多次登录要去重；分区字段要带上否则全表扫描很慢；如果分端或分版本统计就加对应维度 group by。口径上要确认是自然日还是滚动 24 小时，时区按哪个。"
+    },
+    {
+      "id": "DA-S-002",
+      "position": "data-dev",
+      "category": "场景题",
+      "tags": [
+        "数据建模",
+        "场景设计"
+      ],
+      "difficulty": 2,
+      "question": "让你给一个电商订单系统设计表结构，你会怎么设计？",
+      "key_points": [
+        "识别核心实体",
+        "设计订单和订单明细",
+        "关联用户商品地址",
+        "考虑状态和金额字段",
+        "兼顾扩展和查询"
+      ],
+      "follow_ups": [
+        "订单表和订单明细表为什么分开？",
+        "订单状态怎么设计？"
+      ],
+      "good_answer": "给订单系统设计表，我先识别核心实体：用户、商品、订单、支付、物流。核心是订单表，一条订单记录存订单号、用户 id、下单时间、订单状态、总金额、收货地址快照。订单明细表存这条订单里买了哪些商品、数量、单价、规格，一条明细对应一个商品 SKU。为什么要拆开？因为一笔订单可能买多件商品，一对多关系，拆开避免冗余且结构清晰，这也是数据库范式的要求。关联上订单表用 user_id 关联用户、明细用 order_id 关联订单、用 sku_id 关联商品。"
+    },
+    {
+      "id": "DA-S-003",
+      "position": "data-dev",
+      "category": "场景题",
+      "tags": [
+        "Python 数据处理",
+        "场景设计"
+      ],
+      "difficulty": 2,
+      "question": "两份数据对不上，你会用 pandas 怎么排查？",
+      "key_points": [
+        "先看总量和结构差异",
+        "对齐字段和口径",
+        "找出差异记录",
+        "分类差异原因",
+        "定位具体来源"
+      ],
+      "follow_ups": [
+        "怎么快速找出不一样的记录？",
+        "数值有微小差异怎么处理？"
+      ],
+      "good_answer": "两份数据对不上，我用 pandas 排查一般分几步。第一步看整体，分别读进来，看行数、列名、数据类型、总金额这些汇总指标，先判断差异是整体的还是局部的。第二步对齐，确认两份数据的字段含义、粒度、口径是否一致，很多时候对不上是因为口径不同，比如粒度一个是订单一个是明细。第三步找差异，用 merge 加 indicator 找出只在一边存在的记录，用对比字段找出都存在但值不同的记录。第四步分类，把差异归为几类：单边缺失、字段值不同、重复记录、格式问题，分别看占比。"
+    },
+    {
+      "id": "DA-S-004",
+      "position": "data-dev",
+      "category": "场景题",
+      "tags": [
+        "数仓与ETL",
+        "场景设计"
+      ],
+      "difficulty": 3,
+      "question": "上游表结构突然变更了，你怎么应对？",
+      "key_points": [
+        "先评估变更影响",
+        "通知下游相关方",
+        "适配ETL逻辑",
+        "回填历史数据",
+        "建立变更规范"
+      ],
+      "follow_ups": [
+        "上游加字段和删除字段分别怎么处理？",
+        "怎么避免被上游变更打个措手不及？"
+      ],
+      "good_answer": "上游表结构变更我先评估影响：改了哪些字段、是加字段还是删字段改类型、影响我们哪些 ETL 任务和下游报表。用数据血缘查依赖范围，通知相关方。应对上分情况：上游加字段一般不影响现有任务，如果我们需要就用起来，不需要可以忽略；上游删字段或改类型影响大，如果删了我们依赖的字段，要找上游确认替代方案，可能要用别的字段或让上游恢复；改类型可能导致我们任务报错或数据截断，要改类型转换逻辑。适配完 ETL 后，如果变更影响历史数据口径，还要评估要不要回填。"
+    },
+    {
+      "id": "DA-S-005",
+      "position": "data-dev",
+      "category": "场景题",
+      "tags": [
+        "数据质量",
+        "场景设计"
+      ],
+      "difficulty": 3,
+      "question": "业务说报表数字突然异常，你会怎么定位问题？",
+      "key_points": [
+        "确认异常表现",
+        "对比历史数据",
+        "顺血缘逐层排查",
+        "区分数据和口径问题",
+        "要说明修复后如何验证正确"
+      ],
+      "follow_ups": [
+        "怎么判断是数据问题还是业务理解问题？",
+        "定位后怎么验证修复正确？"
+      ],
+      "good_answer": "报表数字异常我先和销售确认表现：哪个指标、偏离多少、从哪天开始、是所有维度还是个别。然后拉历史数据对比，看是突变还是渐变，画出趋势帮助判断。接着顺数据血缘从报表用的 ADS 表往上游逐层排查：先看 ADS 本身任务有没有失败、分区是否重复，再看 DWS、DWD 数据量是否异常，最后看 ODS 原始数据有没有变化。同时并行核对是不是口径变更导致的，比如最近有没有改计算逻辑、改维度定义。"
+    },
+    {
+      "id": "DA-S-006",
+      "position": "data-dev",
+      "category": "场景题",
+      "tags": [
+        "业务与指标",
+        "场景设计"
+      ],
+      "difficulty": 3,
+      "question": "两个部门的指标口径不一致，你怎么协调？",
+      "key_points": [
+        "了解双方口径差异",
+        "分析差异根因",
+        "以业务目标为准对齐",
+        "推动统一到指标字典",
+        "做好过渡沟通"
+      ],
+      "follow_ups": [
+        "双方各执己见怎么办？",
+        "统一口径后历史数据怎么处理？"
+      ],
+      "good_answer": "两个部门口径不一致，我先把双方的计算逻辑都拿到手，逐条对比找出差异点，是统计范围不同、过滤条件不同、还是口径定义本身不同。然后分析差异根因，很多时候是业务部门站在各自视角看问题，没有统一的权威定义。协调时我会把技术差异翻译成业务含义，让双方明白差异会导致什么结果差别，然后引导回到业务目标：这个指标到底要衡量什么、服务什么决策，以目标为准讨论合理口径。双方各执己见时我会请更高层或有决策权的业务负责人拍板，技术是中立的，最终是业务选择。统一后写进指标字典，改所有相关报表任务。"
+    },
+    {
+      "id": "DA-B-001",
+      "position": "data-dev",
+      "category": "行为题",
+      "tags": [
+        "SQL 与优化",
+        "行为面试"
+      ],
+      "difficulty": 2,
+      "question": "讲一次你写出复杂 SQL 解决业务问题的经历？",
+      "key_points": [
+        "说明业务问题",
+        "能讲清思路是怎么拆解的",
+        "讲SQL技巧",
+        "能说明最终的结果数据",
+        "能说出复盘总结的要点"
+      ],
+      "follow_ups": [
+        "复杂SQL怎么保证可读和维护？",
+        "遇到性能问题怎么办？"
+      ],
+      "good_answer": "有次业务要算每个用户的首次购买到复购的间隔分布，涉及多表关联和时间窗口，比较复杂。我的做法是先拆解需求，把问题分成几步：找出每个用户首单时间、找出复购订单、算时间差、按区间分组统计。然后用窗口函数 ROW_NUMBER 按用户按时间排序找出首单和后续订单，用自关联算出首单到复购的天数，再用 CASE WHEN 把天数分桶，最后 group by 分桶计数。写复杂 SQL 我会用 CTE 把每一步拆成清晰的临时结果，加注释说明每步在干什么，这样可读好维护，出问题也好调试。"
+    },
+    {
+      "id": "DA-B-002",
+      "position": "data-dev",
+      "category": "行为题",
+      "tags": [
+        "数据建模",
+        "行为面试"
+      ],
+      "difficulty": 2,
+      "question": "讲一次你和别人讨论表设计的经历？",
+      "key_points": [
+        "说明讨论背景",
+        "能说出双方的不同观点",
+        "讲如何达成共识",
+        "能说明最终达成的方案",
+        "能说出这件事的收获"
+      ],
+      "follow_ups": [
+        "别人不同意你的设计你怎么处理？",
+        "怎么衡量设计权衡？"
+      ],
+      "good_answer": "做用户行为表设计时，我和同事有不同意见。我倾向按范式拆分成用户表和行为表，理由是减少冗余、结构清晰；同事主张做成一张宽表，理由是查询方便、少关联。我们没有争输赢，而是把两种方案的优劣列出来，结合具体场景讨论：这个表主要用来做分析查询，查询频次高、关联成本敏感，而且行为属性相对固定很少变。讨论后我们达成共识采用折中方案：核心字段做宽表保证查询效率，变化多的扩展属性拆到附表，关键表保留范式。达成共识的关键是用场景和数据说话，而不是坚持个人偏好。最终方案兼顾了查询性能和扩展性。"
+    },
+    {
+      "id": "DA-B-003",
+      "position": "data-dev",
+      "category": "行为题",
+      "tags": [
+        "大数据基础",
+        "行为面试"
+      ],
+      "difficulty": 1,
+      "question": "讲一次你自学 Hadoop 或 Spark 的经历？",
+      "key_points": [
+        "说明学习动机",
+        "能讲清自学的学习路径",
+        "能说明实践的过程",
+        "讲困难和解决",
+        "能说清怎么应用到实际"
+      ],
+      "follow_ups": [
+        "自学前端到什么程度算学会了？",
+        "怎么把学的用到实际？"
+      ],
+      "good_answer": "我自学 Spark 是因为实习要处理大数据，pandas 顶不住了。学习路径上我先了解大数据生态的整体概念，搞清楚 Hadoop、Spark、Hive 各自干什么，再看 Spark 的核心抽象 RDD、DataFrame，学 Spark SQL 的基本操作。资源主要看官方文档和教程，配合本地搭个单机环境练手。实践上我拿公开数据集做练习，从读数据、清洗、聚合到保存，跑通几个完整的小项目。"
+    },
+    {
+      "id": "DA-B-004",
+      "position": "data-dev",
+      "category": "行为题",
+      "tags": [
+        "业务与指标",
+        "行为面试"
+      ],
+      "difficulty": 2,
+      "question": "你怎么理解业务方提的数据需求？",
+      "key_points": [
+        "先理解业务目标",
+        "澄清需求细节",
+        "判断是否合理",
+        "给出专业建议",
+        "确认口径再开发"
+      ],
+      "follow_ups": [
+        "业务需求表述不清怎么办？",
+        "需求不合理怎么处理？"
+      ],
+      "good_answer": "我理解业务方提的数据需求，表面是要一些数字，本质是想用数据支撑某个决策或验证某个判断。所以我拿到需求先不急着写 SQL，而是问清楚几件事：你要解决什么问题、这个数字用来做什么、期望的粒度时间维度是什么。很多时候业务表述不清或者说的是他以为需要的，我要帮他澄清到真实需求。比如他说要日活，实际可能是想看活动效果，那可能更需要分渠道的新增和留存。澄清后我会判断需求是否合理、数据能不能支撑、口径有没有歧义，必要时要给专业建议，比如指出他定义的口径有偏差、或者建议换个更能说明问题的指标。"
+    },
+    {
+      "id": "FE-T-021",
+      "position": "web-frontend",
+      "category": "技术知识",
+      "tags": [
+        "性能优化",
+        "网络与缓存"
+      ],
+      "difficulty": 2,
+      "question": "首屏白屏时间怎么衡量，有哪些核心网页指标？",
+      "key_points": [
+        "FCP记录首次内容绘制",
+        "LCP记录最大内容绘制",
+        "CLS衡量视觉稳定性",
+        "INP衡量交互响应",
+        "用真人数据看体验"
+      ],
+      "follow_ups": [
+        "LCP 超过多少算慢？",
+        "实验室数据和线上数据有什么区别？"
+      ],
+      "good_answer": "衡量首屏和页面体验现在常用 Core Web Vitals 这套指标。FCP 是首次有内容绘制的时间，反映白屏多久；LCP 是视口内最大内容元素绘制完成的时间，反映主要内容何时可见，一般 LCP 在 2.5 秒内算良好；CLS 是累积布局偏移，衡量页面视觉稳不稳定，加载时元素乱跳会让分数变差；INP 是交互到下次绘制的延迟，反映操作响应快不快。还有 TTFB 首字节时间反映服务端和网络的快慢。"
+    },
+    {
+      "id": "FE-T-022",
+      "position": "web-frontend",
+      "category": "技术知识",
+      "tags": [
+        "性能优化",
+        "图片优化"
+      ],
+      "difficulty": 2,
+      "question": "页面里的图片资源有哪些优化手段？",
+      "key_points": [
+        "选webp等新格式减体积",
+        "按显示尺寸压缩图片",
+        "懒加载非首屏图片",
+        "用srcset适配屏幕",
+        "加宽高避免布局抖动"
+      ],
+      "follow_ups": [
+        "lazy loading 怎么实现？",
+        "图片太大和太多分别怎么优化？"
+      ],
+      "good_answer": "图片优化我从几个角度做。格式上优先用 webp 或 avif，同样质量比 jpeg、png 小很多，注意给不支持的浏览器留 fallback。尺寸上按实际显示大小压缩，别用几千像素的图显示成小图标，还要用 srcset 让不同屏幕加载合适尺寸。加载策略上，首屏关键图片直接加载甚至可以 preload，非首屏图片用懒加载，滚动到附近再加载，HTML 里加 loading=lazy 就能简单实现，或者用 IntersectionObserver。"
+    },
+    {
+      "id": "FE-T-023",
+      "position": "web-frontend",
+      "category": "技术知识",
+      "tags": [
+        "性能优化",
+        "打包优化"
+      ],
+      "difficulty": 3,
+      "question": "项目打包体积过大，你怎么分析和拆分？",
+      "key_points": [
+        "用分析工具看体积构成",
+        "路由懒加载按需加载",
+        "tree-shaking去无用代码",
+        "第三方库按需引入",
+        "大文件单独拆分缓存"
+      ],
+      "follow_ups": [
+        "怎么定位是哪部分代码太大？",
+        "拆包后缓存策略怎么设计？"
+      ],
+      "good_answer": "打包体积过大我先分析再动手。用 webpack-bundle-analyzer 或 Vite 的可视化工具看体积构成，找出是哪块大：是业务代码、第三方库还是重复依赖。分析后常见优化几招：路由懒加载，用动态 import 把不同路由拆成独立 chunk，首屏只加载当前路由；tree-shaking 去掉没用到的导出代码，前提是模块用 ES Module；第三方库按需引入，比如 lodash 用 lodash-es 按需导、UI 组件库用插件按需加载，避免整包引入；"
+    },
+    {
+      "id": "FE-S-007",
+      "position": "web-frontend",
+      "category": "场景题",
+      "tags": [
+        "性能优化",
+        "渲染性能"
+      ],
+      "difficulty": 3,
+      "question": "页面滚动时明显卡顿，你怎么定位和优化？",
+      "key_points": [
+        "用Performance录制找瓶颈",
+        "排查重排重绘开销",
+        "长列表用虚拟滚动",
+        "动画改用transform",
+        "减少主线程长任务"
+      ],
+      "follow_ups": [
+        "怎么判断是渲染还是JS导致的卡顿？",
+        "虚拟列表的原理是什么？"
+      ],
+      "good_answer": "页面滚动卡顿我先定位再优化。用 Chrome Performance 面板录制滚动过程，看是 JS 执行时间长、还是大量重排重绘、还是布局计算耗时。如果是渲染问题，常见原因是滚动时触发大量 DOM 重排，比如读位置又改样式导致强制同步布局，或者渲染节点太多。优化手段：长列表用虚拟滚动，只渲染视口内的元素，滚动时复用节点，把成千上万个 DOM 降到几十个；动画和位移用 transform 和 opacity，这类属性只走合成层不触发重排重绘；"
+    },
+    {
+      "id": "FE-S-008",
+      "position": "web-frontend",
+      "category": "场景题",
+      "tags": [
+        "性能优化",
+        "弱网优化"
+      ],
+      "difficulty": 3,
+      "question": "弱网环境下怎么优化页面的加载体验？",
+      "key_points": [
+        "瘦身关键资源优先加载",
+        "用骨架屏改善感知",
+        "请求失败做重试",
+        "离线可用用ServiceWorker",
+        "压缩传输开启缓存"
+      ],
+      "follow_ups": [
+        "骨架屏和loading哪个体验好？",
+        "弱网下怎么处理接口超时？"
+      ],
+      "good_answer": "弱网下优化加载体验我从几方面入手。首先减轻负担，关键 CSS 内联、JS 拆包懒加载，首屏只加载必需的，图片压缩和懒加载，开启 gzip 或 br 压缩传输。其次改善感知，用骨架屏先占位，让用户知道内容在加载而不是白屏，比转圈 loading 体验好，因为骨架屏能预览页面结构。再次增强健壮性，接口请求做超时和重试，失败给明确提示和重试按钮，重要数据做本地缓存，二次进入先用缓存渲染再更新。还可以用 Service Worker 做离线可用和资源预缓存，弱网甚至断网也能显示已缓存内容。"
     }
   ]
 }
