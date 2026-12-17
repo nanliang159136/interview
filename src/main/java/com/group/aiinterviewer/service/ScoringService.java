@@ -371,7 +371,11 @@ public class ScoringService {
      */
     ReportScores computeRuleScores(String positionId, List<QaHistoryItem> qaHistory) {
         double correctness = mapHitRateToScore(keyPointHitRate(qaHistory));
-        double depth = mapAnswerLengthToScore(averageAnswerLength(qaHistory));
+        double lengthScore = mapAnswerLengthToScore(averageAnswerLength(qaHistory));
+        // depth = 字数分 × 0.5 + 内容正确性分 × 0.5：
+        // 只看字数会把"抄题注水"判成高深度；和正确性各占一半后，意思是"答得长且答得对，深度才高"。
+        // 两个例子：抄题凑 300 字（字数 4.5、正确性 1.5）→ 3.0；精炼答对 50 字（字数 2.2、正确性 4.2）→ 3.2。
+        double depth = 0.5 * lengthScore + 0.5 * correctness;
         double logic = mapStructureCountToScore(countStructureMarkers(qaHistory));
         double focusScore = mapHitRateToScore(focusHitRate(positionId, qaHistory));
 
@@ -389,9 +393,9 @@ public class ScoringService {
     /**
      * 计算 key_points 命中率。
      *
-     * <p>命中判定：把要点按"与/和//／/空格/、"切成关键词，学生回答里出现任意一个关键词就算命中。
-     * 为什么宽松：规则版只是兜底，宁可给学生一个偏高一点的分，也不要因为判分粗糙把
-     * "其实答得不错"的学生打成 1 分；模型正常时这条路径根本不会用到。</p>
+     * <p>命中判定统一走 {@link #keyPointHit}（关键词堆与完整句子两种写法都兼容），
+     * 学生回答命中一条要点就算一条。为什么宽松：规则版只是兜底，宁可给学生一个偏高一点的分，
+     * 也不要因为判分粗糙把"其实答得不错"的学生打成 1 分；模型正常时这条路径根本不会用到。</p>
      *
      * @param qaHistory 问答记录
      * @return 命中率 0~1；没有可判定的要点时返回 0
@@ -406,7 +410,7 @@ public class ScoringService {
             }
             for (String keyPoint : question.keyPoints()) {
                 total++;
-                if (containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+                if (keyPointHit(item.answer(), keyPoint)) {
                     hit++;
                 }
             }
@@ -507,7 +511,9 @@ public class ScoringService {
     }
 
     /**
-     * 平均字数 → 深度分（按组长定的区间表）。
+     * 平均字数 → 字数分（按组长定的区间表）。
+     *
+     * <p>不直接当深度分：它只是 depth 的一半，另一半是内容正确性，见 {@link #computeRuleScores}。</p>
      *
      * @param averageLength 平均字数
      * @return 分数
@@ -550,7 +556,9 @@ public class ScoringService {
      *
      * <p><b>换成正则不加 {@code \b}</b>：Java 的 {@code \b} 依赖 {@code \w}，
      * 而中文在 Unicode 下也算 {@code \w}，所以「针对JB-P-008」里中英文之间<b>没有</b>词边界，
-     * 加了 {@code \b} 反而匹配不到。直接匹配 {@code (JB|FE)-[TPBS]-数字} 更可靠。</p>
+     * 加了 {@code \b} 反而匹配不到。直接匹配 {@code (JB|FE|TD|DA)-[TPBS]-数字} 更可靠。
+     * 四个前缀缺一不可：扩岗位后新岗位题号是 TD（测试开发）/ DA（数据开发），
+     * 漏掉任何一个，那个岗位的报告就会把内部编号原样露给学生。</p>
      *
      * <p>查不到对应序号的（模型编造的 id）替换成「这道题」，读起来仍然通顺。</p>
      *
@@ -567,7 +575,7 @@ public class ScoringService {
             orderOfQid.put(qaHistory.get(i).qid(), i + 1);
         }
 
-        Pattern qidPattern = Pattern.compile("(JB|FE)-[TPBS]-\\d{3}");
+        Pattern qidPattern = Pattern.compile("(JB|FE|TD|DA)-[TPBS]-\\d{3}");
         List<String> cleaned = new ArrayList<>(lines.size());
         for (String line : lines) {
             if (line == null || line.isBlank()) {
@@ -618,7 +626,7 @@ public class ScoringService {
     /**
      * 生成单条规则版亮点：按"这道题命中了几个要点"分两档措辞。
      *
-     * <p>命中判定用的是 {@link #containsAnyKeyword} + {@link #tokenize}，
+     * <p>命中判定用的是 {@link #keyPointHit}，
      * 与 {@link #ruleWeaknesses} / {@link #computeRuleScores} 是同一套口径，
      * 保证三处说法的依据一致。</p>
      *
@@ -638,7 +646,7 @@ public class ScoringService {
         List<String> hit = new ArrayList<>();
         List<String> missed = new ArrayList<>();
         for (String keyPoint : question.keyPoints()) {
-            if (containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+            if (keyPointHit(item.answer(), keyPoint)) {
                 hit.add(keyPoint);
             } else {
                 missed.add(keyPoint);
@@ -713,7 +721,7 @@ public class ScoringService {
             }
             List<String> missed = new ArrayList<>();
             for (String keyPoint : question.keyPoints()) {
-                if (!containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+                if (!keyPointHit(item.answer(), keyPoint)) {
                     missed.add(keyPoint);
                 }
                 if (missed.size() >= 2) {
@@ -756,7 +764,7 @@ public class ScoringService {
                 continue;
             }
             for (String keyPoint : question.keyPoints()) {
-                if (!containsAnyKeyword(item.answer(), tokenize(keyPoint))) {
+                if (!keyPointHit(item.answer(), keyPoint)) {
                     suggestions.add(buildRuleSuggestion(keyPoint, patternIndex));
                     patternIndex++;
                     break;
@@ -1218,6 +1226,60 @@ public class ScoringService {
             }
         }
         return false;
+    }
+
+    /** 整句要点在规则兜底里的滑窗长度：连续 4 个字出现在回答里就算提到这条要点。 */
+    private static final int KEY_POINT_NGRAM_LENGTH = 4;
+
+    /**
+     * 判断学生回答是否命中了某条 key_point（只用于模型不可用时的规则兜底）。
+     *
+     * <p>兼容两种要点写法：</p>
+     * <ul>
+     *   <li><b>关键词堆</b>（旧写法，如"线程安全 / 扩容机制"）：按分隔符切词，任意一个词出现就算命中；</li>
+     *   <li><b>完整句子</b>（新写法，6~20 字的句子，如"复合索引必须从最左列开始匹配才能用"）：
+     *       要求整句一字不差地出现在回答里几乎不可能（学生会换说法），所以改成拿句子的
+     *       4 字连续片段去比，回答里出现任意一段就算提到这条要点。</li>
+     * </ul>
+     *
+     * <p>为什么不做得更严格：规则版只是兜底，宁可略松也别把认真作答的人判成 1.5 分；
+     * 模型恢复后就走模型评分，不再经过这里。</p>
+     *
+     * @param answer   学生回答
+     * @param keyPoint 一条得分要点
+     * @return true 表示命中
+     */
+    static boolean keyPointHit(String answer, String keyPoint) {
+        if (answer == null || answer.isBlank() || keyPoint == null || keyPoint.isBlank()) {
+            return false;
+        }
+        // 旧写法：按分隔符切出的词/短语命中任意一个即可
+        if (containsAnyKeyword(answer, tokenize(keyPoint))) {
+            return true;
+        }
+        // 新写法：完整句子按 4 字滑窗比；忽略空白和大小写（"MySQL" 与 "mysql" 算同一个词）
+        String normalizedAnswer = normalizeForMatch(answer);
+        String normalizedPoint = normalizeForMatch(keyPoint);
+        if (normalizedPoint.length() < KEY_POINT_NGRAM_LENGTH) {
+            return false;
+        }
+        for (int start = 0; start + KEY_POINT_NGRAM_LENGTH <= normalizedPoint.length(); start++) {
+            if (normalizedAnswer.contains(
+                    normalizedPoint.substring(start, start + KEY_POINT_NGRAM_LENGTH))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 规则比对用的归一化：去掉所有空白并统一小写（中文不受影响）。
+     *
+     * @param text 文本
+     * @return 归一化后的文本
+     */
+    private static String normalizeForMatch(String text) {
+        return text.replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
     }
 
     /**

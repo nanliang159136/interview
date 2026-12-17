@@ -316,6 +316,40 @@ class ScoringServiceTest {
         assertTrue(suggestions.get(2).contains("快速评估"), "最后一条必须是固定的降级说明，实际=" + suggestions.get(2));
     }
 
+    @Test
+    @DisplayName("降级规则版 depth = 字数分 × 0.5 + 正确性分 × 0.5：写得长但答错不再拿到高深度分")
+    void ruleDepthIsHalfLengthHalfCorrectness() {
+        // 38 字、四条要点全中：字数分 2.2、正确性 4.8 → depth = 3.5（旧算法只看字数会封顶在 2.2）
+        Session shortButRight = newSession();
+        shortButRight.getAnswers().add(new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "线程安全，CAS 与 synchronized，扩容机制，使用场景都考虑到了", 1));
+        ReportScores shortScores = scoringService.computeRuleScores("java-backend",
+                scoringService.buildQaHistory(shortButRight));
+        assertEquals(4.8, shortScores.correctness());
+        assertEquals(3.5, shortScores.depth(), "短但对：0.5×2.2 + 0.5×4.8 = 3.5");
+
+        // 255 字但与题目无关：字数分 4.5、正确性 1.5 → depth = 3.0（旧算法会盲给 4.5）
+        Session longButWrong = newSession();
+        longButWrong.getAnswers().add(new AnswerRecord("JB-T-001", "HashMap 与 ConcurrentHashMap 的区别？",
+                "今天天气很好我们一起去吃饭然后散步".repeat(15), 1));
+        ReportScores longScores = scoringService.computeRuleScores("java-backend",
+                scoringService.buildQaHistory(longButWrong));
+        assertEquals(1.5, longScores.correctness());
+        assertEquals(3.0, longScores.depth(), "长但错：0.5×4.5 + 0.5×1.5 = 3.0，不能靠注水拿到 4.5");
+    }
+
+    @Test
+    @DisplayName("规则要命中：整句 key_points 换种说法也能命中，跑题回答不命中；旧关键词写法照旧")
+    void keyPointHitSupportsFullSentenceKeyPoints() {
+        String keyPoint = "复合索引必须从最左列开始匹配才能用";
+        assertTrue(ScoringService.keyPointHit("查询条件必须从最左列开始匹配，否则复合索引用不上", keyPoint),
+                "换了一种说法的回答应命中整句要点");
+        assertFalse(ScoringService.keyPointHit("索引失效可能是因为发生了数据类型转换", keyPoint),
+                "与要点无关的回答不能命中");
+        assertTrue(ScoringService.keyPointHit("ConcurrentHashMap 是线程安全的", "线程安全"),
+                "旧的关键词写法（2 字词）仍需命中");
+    }
+
     // ==========================================================
     // 测试辅助
     // ==========================================================
@@ -426,6 +460,20 @@ class ScoringServiceTest {
                 List.of("JB-T-001 讲得不错，但 JB-P-002 缺少细节"), qaHistory);
 
         assertEquals("第 1 题 讲得不错，但 第 2 题 缺少细节", cleaned.get(0));
+    }
+
+    @Test
+    @DisplayName("新岗位题号 TD / DA 也会被换成「第 N 题」")
+    void replaceQidForNewPositions() {
+        List<QaHistoryItem> qaHistory = List.of(
+                new QaHistoryItem("TD-T-001", "测试开发题一", "回答一", List.of(), false),
+                new QaHistoryItem("DA-P-002", "数据开发题二", "回答二", List.of(), false));
+
+        List<String> cleaned = scoringService.replaceQids(
+                List.of("TD-T-001 没讲清边界值，DA-P-002 缺指标口径", "TD-S-999 是模型编的编号"), qaHistory);
+
+        assertEquals("第 1 题 没讲清边界值，第 2 题 缺指标口径", cleaned.get(0));
+        assertEquals("这道题 是模型编的编号", cleaned.get(1));
     }
 
     @Test
