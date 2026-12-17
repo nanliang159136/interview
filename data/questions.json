@@ -161,7 +161,7 @@
       "tags": [
         "并发与线程池"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "synchronized 和 ReentrantLock 有什么区别？",
       "key_points": [
         "synchronized是JVM关键字",
@@ -224,7 +224,7 @@
       "tags": [
         "并发与线程池"
       ],
-      "difficulty": 1,
+      "difficulty": 2,
       "question": "Java 线程有哪些状态，线程和进程有什么区别？",
       "key_points": [
         "Java线程有六种状态",
@@ -351,7 +351,7 @@
       "tags": [
         "Spring"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "Spring AOP 用来解决什么问题，底层是怎么实现的？",
       "key_points": [
         "处理日志事务等横切逻辑",
@@ -394,7 +394,7 @@
       "tags": [
         "MySQL"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "MySQL 索引失效的常见场景有哪些？",
       "key_points": [
         "违反最左前缀会导致失效",
@@ -438,7 +438,7 @@
         "Java 基础",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "挑一个你做过的项目，讲讲它解决了什么问题、你负责哪一块？",
       "key_points": [
         "先说明项目背景和目标",
@@ -460,7 +460,7 @@
         "并发与线程池",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "你的项目里是怎么用并发或线程池的？",
       "key_points": [
         "说明具体并发使用场景",
@@ -482,7 +482,7 @@
         "Redis",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "你项目里 Redis 都用在了哪些地方，遇到过什么问题？",
       "key_points": [
         "列举真实的Redis使用场景",
@@ -526,7 +526,7 @@
         "Spring",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "你在项目里怎么用 Spring 组织代码的，分层是怎么分的？",
       "key_points": [
         "Controller只处理请求响应",
@@ -548,7 +548,7 @@
         "系统设计",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "讲讲你设计过的一个接口，怎么考虑幂等和参数校验？",
       "key_points": [
         "先说明接口的业务用途",
@@ -592,7 +592,7 @@
         "Java 基础",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "你们项目里的单元测试一般覆盖哪些内容？",
       "key_points": [
         "重点覆盖核心业务逻辑",
@@ -637,7 +637,7 @@
         "系统设计",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "你的项目里怎么处理异常和统一返回格式的？",
       "key_points": [
         "定义统一返回结构",
@@ -659,7 +659,7 @@
         "系统设计",
         "场景题"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "上线后某个接口突然变慢，你会怎么一步步排查？",
       "key_points": [
         "先确认影响范围",
@@ -705,7 +705,7 @@
         "MySQL",
         "场景题"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "缓存和数据库的数据不一致了，你会怎么处理？",
       "key_points": [
         "先确认不一致的范围",
@@ -771,7 +771,7 @@
         "系统设计",
         "场景题"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "如果让你把一个单体项目拆成微服务，你会怎么拆？",
       "key_points": [
         "按业务边界划分服务",
@@ -1041,7 +1041,7 @@
         "JavaScript 核心",
         "事件循环"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "说说浏览器的事件循环，宏任务和微任务有什么区别？",
       "key_points": [
         "JS是单线程顺序执行",
@@ -1174,7 +1174,7 @@
         "浏览器渲染",
         "性能"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "重排和重绘有什么区别，怎么减少它们？",
       "key_points": [
         "重排要重新计算布局",
@@ -1196,7 +1196,7 @@
         "网络与缓存",
         "HTTP"
       ],
-      "difficulty": 1,
+      "difficulty": 2,
       "question": "常见的 HTTP 状态码有哪些，分别代表什么？",
       "key_points": [
         "2xx表示请求成功",
@@ -1218,7 +1218,7 @@
         "网络与缓存",
         "HTTP 缓存"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "强缓存和协商缓存的区别是什么？",
       "key_points": [
         "强缓存命中不发请求",
@@ -1285,7 +1285,7 @@
         "Vue",
         "虚拟 DOM"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "虚拟 DOM 是什么，diff 算法为什么需要 key？",
       "key_points": [
         "虚拟DOM是JS对象描述",
@@ -1329,7 +1329,7 @@
         "框架原理",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "挑一个你做过的项目，讲讲整体架构和你负责的部分？",
       "key_points": [
         "先交代项目背景目标",
@@ -1351,7 +1351,7 @@
         "HTML/CSS",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "你在项目里怎么保证页面在不同设备上正常显示？",
       "key_points": [
         "用媒体查询设置断点",
@@ -1373,7 +1373,7 @@
         "JavaScript 核心",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "你项目里的接口请求是怎么统一封装的？",
       "key_points": [
         "基于axios创建实例",
@@ -1395,7 +1395,7 @@
         "框架原理",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "你在项目里封装过什么组件，怎么保证它好用？",
       "key_points": [
         "组件职责要单一明确",
@@ -1417,7 +1417,7 @@
         "框架原理",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "你项目里为什么用 Pinia 或 Vuex，管理了哪些状态？",
       "key_points": [
         "集中管理多个页面共享状态",
@@ -1461,7 +1461,7 @@
         "网络与缓存",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "项目里怎么处理加载状态、错误和空数据这几种情况？",
       "key_points": [
         "请求状态要统一封装",
@@ -1483,7 +1483,7 @@
         "工程化",
         "项目经历"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "你们项目怎么做代码规范和多团队协作的？",
       "key_points": [
         "用ESLint统一检查",
@@ -1549,7 +1549,7 @@
         "浏览器渲染",
         "场景题"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "用户反馈打开页面白屏，你会怎么排查？",
       "key_points": [
         "先确认影响范围",
@@ -1593,7 +1593,7 @@
         "网络与缓存",
         "场景题"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "首屏加载太慢，你能想到哪些优化手段？",
       "key_points": [
         "减小资源体积",
@@ -1659,7 +1659,7 @@
         "HTML/CSS",
         "场景题"
       ],
-      "difficulty": 2,
+      "difficulty": 3,
       "question": "设计稿要求做一个复杂的自适应表单布局，你怎么拆解？",
       "key_points": [
         "先分析设计稿结构",
