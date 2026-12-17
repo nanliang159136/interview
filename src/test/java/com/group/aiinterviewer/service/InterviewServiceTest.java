@@ -3,6 +3,7 @@ package com.group.aiinterviewer.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.group.aiinterviewer.model.AnswerRecord;
@@ -59,6 +60,8 @@ class InterviewServiceTest {
                 llmService, positionService, questionBankService, ragService, 8);
         interviewService = new InterviewService(
                 questionBankService, sessionStore, positionService, llmService, scoringService, 8);
+        // 随机闸门默认固定为"永远放行"：追问规则相关的旧用例不受随机数影响，才不会偶发红
+        interviewService.randomRoll = () -> 0.0;
     }
 
     // ==========================================================
@@ -264,6 +267,39 @@ class InterviewServiceTest {
         assertEquals(InterviewService.NEXT_FOLLOW_UP, decision.next());
         assertEquals("那 JVM 里对象是在哪块内存分配的？", decision.followUpText());
         assertEquals("讲了分区但没说对象分配", decision.feedback());
+    }
+
+    @Test
+    @DisplayName("随机追问闸门：模型想追问但没放行 → 换下一题，点评仍用模型给的，不追问")
+    void randomGateDeniesFollowUpAndKeepsModelFeedback() {
+        Session session = newSession();
+        Question question = javaBackendQuestions().get(0);
+        interviewService.randomRoll = () -> 0.5; // 第 1 次追问阈值 0.5，等于阈值不放行
+
+        InterviewService.Decision decision = interviewService.decide(
+                session, question, "这是一段足够长的回答，把原理和边界条件都讲到了",
+                followUpDecider("那 JVM 里对象是在哪块内存分配的？"));
+
+        assertEquals(InterviewService.NEXT_QUESTION, decision.next(), "闸门未放行应直接换题");
+        assertNull(decision.followUpText());
+        assertEquals(STUB_FEEDBACK, decision.feedback(), "不追问也要保留模型针对这次回答的点评");
+        assertEquals(0, session.getFollowUpCount(), "未追问，追问计数不应增加");
+    }
+
+    @Test
+    @DisplayName("随机追问闸门概率：第 1 次 0.5、第 2 次 0.25，逐次收紧")
+    void randomGateThresholdsTightenOnSecondFollowUp() {
+        interviewService.randomRoll = () -> 0.5;
+        assertFalse(interviewService.allowFollowUpByChance(0), "第 1 次：0.5 < 0.5 不成立");
+        assertFalse(interviewService.allowFollowUpByChance(1), "第 2 次：0.5 < 0.25 不成立");
+
+        interviewService.randomRoll = () -> 0.3;
+        assertTrue(interviewService.allowFollowUpByChance(0), "第 1 次：0.3 < 0.5 放行");
+        assertFalse(interviewService.allowFollowUpByChance(1), "第 2 次：0.3 < 0.25 不成立，闸门更紧");
+
+        interviewService.randomRoll = () -> 0.24;
+        assertTrue(interviewService.allowFollowUpByChance(0));
+        assertTrue(interviewService.allowFollowUpByChance(1), "0.24 < 0.25 才放行第 2 次追问");
     }
 
     @Test

@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -60,6 +61,23 @@ public class InterviewService {
 
     /** 同一道题最多追问 2 次（契约规定）。 */
     private static final int MAX_FOLLOW_UP_COUNT = 2;
+
+    /**
+     * 随机追问闸门：模型判断"可以追问"后，还要掷一次骰子决定这次到底追不追。
+     *
+     * <p>为什么要有：模型对大多数回答都倾向"可以再追问一句"，实测每题都追满 2 次
+     * （一题 3 轮），整场面试非常密、节奏像审问。加闸门后同一道题：</p>
+     * <ul>
+     *   <li>第 1 次追问：50% 概率放行；</li>
+     *   <li>第 2 次追问（前提是第 1 次已放行）：25% 概率放行。</li>
+     * </ul>
+     * <p>按模型总是想追问来估算，每题平均约 0.625 次追问，8 道题大约 13 轮，
+     * 分布大概是「约一半题只答 1 轮、三四道追问 1 次、一两道追满 2 次」。上限仍是 2 次不变。</p>
+     */
+    private static final double FIRST_FOLLOW_UP_RATE = 0.5;
+
+    /** 同一道题第 2 次追问的放行概率（见 {@link #FIRST_FOLLOW_UP_RATE}）。 */
+    private static final double SECOND_FOLLOW_UP_RATE = 0.25;
 
     /**
      * 同一道题最多几轮作答（首次作答 + 追问轮次）。
@@ -176,6 +194,14 @@ public class InterviewService {
 
     /** 解析模型输出用。 */
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * 随机数源（返回 [0,1)，默认用线程本地的 {@link ThreadLocalRandom}）。
+     *
+     * <p>包内可见是为了让单测替换成固定值（例如 {@code () -> 0.0} 表示闸门永远放行），
+     * 否则「追问 / 不追问」的断言会随机变红。生产代码不要改它。</p>
+     */
+    DoubleSupplier randomRoll = () -> ThreadLocalRandom.current().nextDouble();
 
     /**
      * 构造器注入依赖，并加载两个 Prompt 文件。
@@ -480,14 +506,32 @@ public class InterviewService {
 
         // closingRound 时即使模型坚持要追问，也按规则压回下一题（追问次数是硬上限）
         if (!closingRound && modelDecision.shouldFollowUp() && !modelDecision.followUpText().isBlank()) {
-            String feedback = orDefault(modelDecision.feedback(), DEFAULT_FEEDBACK_FOLLOW_UP);
-            record.setFeedback(feedback);
-            return new Decision(NEXT_FOLLOW_UP, false, feedback, modelDecision.followUpText().trim());
+            // 随机闸门：模型想追问也要过概率这一关，避免每道题都追满 2 次、节奏太密
+            if (allowFollowUpByChance(session.getFollowUpCount())) {
+                String feedback = orDefault(modelDecision.feedback(), DEFAULT_FEEDBACK_FOLLOW_UP);
+                record.setFeedback(feedback);
+                return new Decision(NEXT_FOLLOW_UP, false, feedback, modelDecision.followUpText().trim());
+            }
+            log.info("随机追问闸门未放行（follow_up_count={}），本次只点评、下一题", session.getFollowUpCount());
         }
 
         String feedback = orDefault(modelDecision.feedback(), DEFAULT_FEEDBACK_NEXT_QUESTION);
         record.setFeedback(feedback);
         return new Decision(NEXT_QUESTION, false, feedback, null);
+    }
+
+    /**
+     * 随机追问闸门：本次是否允许追问（模型已经判断需要追问的前提下）。
+     *
+     * <p>同一道题第 1 次追问放行概率 {@value #FIRST_FOLLOW_UP_RATE}，
+     * 第 2 次 {@value #SECOND_FOLLOW_UP_RATE}；到上限后走 closingRound，不会到这里。</p>
+     *
+     * @param followUpCount 本题此前已经追问的次数（0 = 首次追问机会，1 = 第二次）
+     * @return true = 放行；false = 本次不追问，直接下一题
+     */
+    boolean allowFollowUpByChance(int followUpCount) {
+        double rate = followUpCount <= 0 ? FIRST_FOLLOW_UP_RATE : SECOND_FOLLOW_UP_RATE;
+        return randomRoll.getAsDouble() < rate;
     }
 
     /**
