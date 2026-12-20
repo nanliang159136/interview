@@ -267,11 +267,12 @@ class InterviewServiceTest {
         assertEquals(InterviewService.NEXT_FOLLOW_UP, decision.next());
         assertEquals("那 JVM 里对象是在哪块内存分配的？", decision.followUpText());
         assertEquals("讲了分区但没说对象分配", decision.feedback());
+        assertFalse(decision.degraded(), "正常追问不是降级");
     }
 
     @Test
-    @DisplayName("随机追问闸门：模型想追问但没放行 → 换下一题，点评仍用模型给的，不追问")
-    void randomGateDeniesFollowUpAndKeepsModelFeedback() {
+    @DisplayName("随机追问闸门：未放行 → 换下一题，模型想追问的断头点评换成中性过渡")
+    void randomGateDeniesFollowUpAndReplacesDanglingCritique() {
         Session session = newSession();
         Question question = javaBackendQuestions().get(0);
         interviewService.randomRoll = () -> 0.5; // 第 1 次追问阈值 0.5，等于阈值不放行
@@ -282,8 +283,66 @@ class InterviewServiceTest {
 
         assertEquals(InterviewService.NEXT_QUESTION, decision.next(), "闸门未放行应直接换题");
         assertNull(decision.followUpText());
-        assertEquals(STUB_FEEDBACK, decision.feedback(), "不追问也要保留模型针对这次回答的点评");
+        assertEquals("收到，我们看下一题。", decision.feedback(),
+                "未放行追问时不能把“但没说…”式点评原样丢出去，应换成中性过渡");
         assertEquals(0, session.getFollowUpCount(), "未追问，追问计数不应增加");
+    }
+
+    @Test
+    @DisplayName("随机追问闸门：先摇点再调模型，未放行时把 followUpAllowed=false 传给决策器")
+    void randomGateIsDecidedBeforeModelCall() {
+        Session session = newSession();
+        Question question = javaBackendQuestions().get(0);
+        interviewService.randomRoll = () -> 0.5; // 未放行
+
+        List<Boolean> allowedFlags = new ArrayList<>();
+        InterviewService.FollowUpDecider decider = new InterviewService.FollowUpDecider() {
+            @Override
+            public InterviewService.FollowUpDecision decide(Session s, Question q, String a) {
+                throw new AssertionError("应该走带 followUpAllowed 标记的 5 参重载");
+            }
+
+            @Override
+            public InterviewService.FollowUpDecision decide(Session s, Question q, String a,
+                                                           boolean closing, boolean followUpAllowed) {
+                allowedFlags.add(followUpAllowed);
+                return new InterviewService.FollowUpDecision(false, "", "这块讲到了重点，我们看下一题。");
+            }
+        };
+
+        InterviewService.Decision denied = interviewService.decide(
+                session, question, "这是一段足够长的回答，把原理和边界条件都讲到了", decider);
+
+        assertEquals(List.of(false), allowedFlags, "闸门未放行时决策器必须拿到 followUpAllowed=false");
+        assertEquals(InterviewService.NEXT_QUESTION, denied.next());
+        assertEquals("这块讲到了重点，我们看下一题。", denied.feedback(),
+                "模型按“不追问”口径给的正常收尾点评要保留");
+
+        Session allowedSession = newSession();
+        interviewService.randomRoll = () -> 0.1; // 放行
+        allowedFlags.clear();
+        interviewService.decide(allowedSession, question,
+                "这是一段足够长的回答，把原理和边界条件都讲到了", decider);
+        assertEquals(List.of(true), allowedFlags, "闸门放行时决策器应拿到 followUpAllowed=true");
+    }
+
+    @Test
+    @DisplayName("未放行追问：模型仍写出“但没说…”式断头点评 → 换成中性过渡")
+    void gateDeniedReplacesOpenCritiqueFeedback() {
+        Session session = newSession();
+        Question question = javaBackendQuestions().get(0);
+        interviewService.randomRoll = () -> 0.5;
+
+        InterviewService.Decision decision = interviewService.decide(
+                session, question, "这是一段足够长的回答，把原理和边界条件都讲到了",
+                (s, q, a) -> new InterviewService.FollowUpDecision(false, "",
+                        "async/await 用法你提到了场景，但没说具体控制逻辑。"));
+
+        assertEquals(InterviewService.NEXT_QUESTION, decision.next());
+        assertEquals("收到，我们看下一题。", decision.feedback(),
+                "“但没说…”式点评在不追问时不能原样显示");
+        assertEquals("收到，我们看下一题。", session.getAnswers().get(0).getFeedback(),
+                "会话里记录的点评也必须是替换后的过渡句");
     }
 
     @Test
@@ -316,6 +375,7 @@ class InterviewServiceTest {
 
         assertEquals(InterviewService.NEXT_QUESTION, decision.next());
         assertEquals("收到，我们看下一题。", decision.feedback());
+        assertTrue(decision.degraded(), "模型抛异常时必须标记 degraded=true，前端才能给重试/刷新提示");
     }
 
     // ==========================================================
@@ -343,6 +403,7 @@ class InterviewServiceTest {
 
         assertFalse(decision.shouldFollowUp());
         assertEquals("收到，我们看下一题。", decision.feedback());
+        assertTrue(decision.fallback(), "模型输出不是 JSON 也属于降级");
     }
 
     @Test
@@ -353,6 +414,7 @@ class InterviewServiceTest {
 
         assertFalse(decision.shouldFollowUp());
         assertEquals("比较完整", decision.feedback());
+        assertFalse(decision.fallback(), "正常解析出的结果不是降级");
     }
 
     // ==========================================================

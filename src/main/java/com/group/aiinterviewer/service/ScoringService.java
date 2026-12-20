@@ -67,7 +67,7 @@ public class ScoringService {
 
     /** 降级时固定追加的最后一条建议 —— 让用户知道这是快速评估，不是最终质量。 */
     private static final String DEGRADED_LAST_SUGGESTION =
-            "本次为快速评估（模型暂不可用），建议稍后重新生成以获得更详细的点评。";
+            "本次为快速评估（模型点评暂不可用），建议稍后重新生成以获得更详细的点评。";
 
     /** 一题未答时的亮点文案（契约要求 highlights 至少一条）。 */
     private static final String EMPTY_HIGHLIGHT = "本次未完成作答，暂时无法给出有依据的评价。";
@@ -171,6 +171,12 @@ public class ScoringService {
         try {
             String prompt = renderScoringPrompt(positionName, session.getPositionId(), qaHistory);
             modelRaw = llmService.chatForReport(SCORING_SYSTEM_PROMPT, prompt);
+            if (parseJsonLoose(modelRaw) == null) {
+                // 模型偶尔会把 JSON 括号写坏。只坏格式时先重试一次，比直接出规则版报告更好；
+                // 重试仍失败则交给 normalizeReport 走规则兜底（不会白屏）。
+                log.warn("报告模型输出不是合法 JSON，重试一次");
+                modelRaw = llmService.chatForReport(SCORING_SYSTEM_PROMPT, prompt);
+            }
         } catch (RuntimeException llmFailure) {
             // 超时 / Key 失效 / 503 / 线程中断 …… 全部降级，报告页绝不能空着
             degraded = true;
@@ -600,13 +606,13 @@ public class ScoringService {
     }
 
     /**
-     * 规则版亮点：<b>只引用事实，不下评价判断</b>（不能写"方向是对的"）。
+     * 规则版亮点：<b>只收「命中 ≥1 个要点」的正面事实</b>，绝不把批评写进亮点栏。
      *
-     * <p>为什么不能写"方向是对的"：降级报告里 correctness 是按要点命中率算出来的。
-     * 学生整题答偏时（命中 0 条、correctness 1.5 分），亮点却说"方向是对的"，
-     * 这两段在同一个 JSON 里就自相矛盾 —— 评委扫一眼就能指出"你的报告自己打自己脸"。
-     * 所以措辞由「该题命中几个要点」决定：命中 ≥1 条才说"命中了要点"，
-     * 命中 0 条就直说"和本题考察的不是同一个方向"，和 correctness 的口径完全对齐。</p>
+     * <p>早先的写法是：整题答偏（命中 0 条）时，也在亮点里写一句
+     * "……和本题考察的不是同一个方向"。那明明是批评，却出现在「亮点」栏里，
+     * 还会和「不足」栏的"没提到 X"重复，读起来非常奇怪。
+     * 现在 0 命中的题直接跳过（不足栏已经会写漏了哪些要点）；
+     * 整场都没命中就只给一句中性的完成说明，既不冒充亮点、也不写"方向是对的"。</p>
      *
      * @param qaHistory 问答记录
      * @return 最多 3 条
@@ -617,7 +623,12 @@ public class ScoringService {
             if (item.abandoned() || item.fullAnswerText().length() < 20) {
                 continue;
             }
-            highlights.add(buildRuleHighlight(item));
+            String highlight = buildRuleHighlight(item);
+            if (highlight == null) {
+                // 一个要点都没命中 = 答偏了，不属于亮点，交给 ruleWeaknesses 去说
+                continue;
+            }
+            highlights.add(highlight);
             if (highlights.size() >= MAX_LIST_ITEMS) {
                 break;
             }
@@ -629,14 +640,14 @@ public class ScoringService {
     }
 
     /**
-     * 生成单条规则版亮点：按"这道题命中了几个要点"分两档措辞。
+     * 生成单条规则版亮点：只处理"命中至少一个要点"的题。
      *
      * <p>命中判定用的是 {@link #keyPointHit}，
      * 与 {@link #ruleWeaknesses} / {@link #computeRuleScores} 是同一套口径，
      * 保证三处说法的依据一致。</p>
      *
      * @param item 单条问答记录（answer 已保证非 null 且 ≥20 字）
-     * @return 亮点句
+     * @return 亮点句；这题一个要点都没命中时返回 {@code null}（不是亮点，由调用方跳过）
      */
     private String buildRuleHighlight(QaHistoryItem item) {
         String questionBrief = abbreviate(item.question(), 14);
@@ -649,22 +660,16 @@ public class ScoringService {
         }
 
         List<String> hit = new ArrayList<>();
-        List<String> missed = new ArrayList<>();
         for (String keyPoint : question.keyPoints()) {
             if (keyPointHit(item.fullAnswerText(), keyPoint)) {
                 hit.add(keyPoint);
-            } else {
-                missed.add(keyPoint);
             }
         }
-
-        if (!hit.isEmpty()) {
-            return "你在「" + questionBrief + "」这题提到了「" + answerBrief + "」，命中了本题要点："
-                    + keyPointsBrief(hit, "、") + "。";
+        if (hit.isEmpty()) {
+            return null;
         }
-        // 一条要点都没命中 = 答非所问，这里直接说破，比 weaknesses 里泛泛说"没提到 X"更有说服力
-        return "你在「" + questionBrief + "」这题回答的是「" + answerBrief + "」，和本题考察的 "
-                + keyPointsBrief(missed, "/") + " 不是同一个方向。";
+        return "你在「" + questionBrief + "」这题提到了「" + answerBrief + "」，命中了本题要点："
+                + keyPointsBrief(hit, "、") + "。";
     }
 
     /**

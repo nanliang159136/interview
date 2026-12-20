@@ -211,6 +211,23 @@ class HttpApiSmokeTest {
         assertTrue(NEXT_VALUES.contains(body.get("next").asText()),
                 "next 只能是 follow_up / next_question / finish，实际=" + body.get("next"));
         assertTrue(body.has("feedback"), "必须带 feedback");
+        assertTrue(body.has("degraded"), "必须带 degraded 降级标记");
+        assertFalse(body.get("degraded").asBoolean(), "模型正常时 degraded=false");
+    }
+
+    @Test
+    @DisplayName("模型调用异常 → 作答仍 200 且 degraded=true（前端据此显示重试/刷新提示）")
+    void answerMarksDegradedWhenModelFails() throws Exception {
+        when(llmService.chat(anyString(), anyString(), anyDouble()))
+                .thenThrow(new RuntimeException("模拟模型超时"));
+        String sessionId = createSession();
+        String qid = currentQid(sessionId);
+
+        JsonNode body = ok(answerRequest(sessionId, qid, GOOD_ANSWER));
+
+        assertEquals("next_question", body.get("next").asText(), "模型异常仍要降级换题");
+        assertTrue(body.get("degraded").asBoolean(), "模型异常必须标记 degraded=true");
+        assertFalse(body.get("feedback").asText().isBlank(), "仍要有中文点评");
     }
 
     @Test

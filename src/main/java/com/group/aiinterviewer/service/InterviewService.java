@@ -159,6 +159,31 @@ public class InterviewService {
               「报告里会有具体评价」。这类话学生一眼就看出来没在听。
             """;
 
+    /**
+     * 随机追问闸门未放行时，塞进 prompt 的「本轮不追问」指令。
+     *
+     * <p>为什么要有这段：模型原本打算追问时，feedback 会写「你提到了 X，但没说 Y」这种
+     * 半句话点评；闸门不放行却把这句话原样显示、然后直接换下一题，学生看到的就是
+     * 「指出不足却不管你」的断头话。本轮不追问时让模型改写成完整收尾点评，从源头避免。</p>
+     */
+    private static final String NO_FOLLOW_UP_NOTE = """
+
+            # 本轮不追问（请严格遵守）
+
+            本轮系统不会追问，这句点评之后直接进入下一题。所以：
+
+            - `should_follow_up` 必须是 `false`，`follow_up_text` 必须是空字符串 `""`。
+            - `feedback` 给一句**完整、能独立收尾**的点评：可以点出这次答得好的地方，也可以中性地收个尾；
+              **不要写「但没说清 / 没展开 / 缺少什么」这类指出不足、需要追问才能接住的话**——
+              本轮不会追问，只提不足就换题会让人觉得话题被硬生生掐断。
+            - 不要写不看回答的套话（如「收到，看下一题」），要提到这次回答里的具体内容。
+            """;
+
+    /** 下一题过渡点评里出现这些措辞，说明是「指出不足但不再追问」的断头话，要换成中性过渡。 */
+    private static final List<String> OPEN_CRITIQUE_CUES = List.of(
+            "但没", "却没", "不过没", "但未", "但尚未", "但缺", "但漏",
+            "没提到", "没有提到", "没说", "没讲", "没展开", "缺少", "漏了");
+
     /** 追问判断的温度：稍高一点让追问更灵活（评分才需要低温稳定）。 */
     private static final double FOLLOW_UP_TEMPERATURE = 0.8;
 
@@ -492,32 +517,49 @@ public class InterviewService {
             log.info("规则命中：follow_up_limit，改为请模型收尾（不再追问）");
         }
 
+        // 随机追问闸门提前到调模型之前：先决定本轮是否允许追问，再让模型按对应口径写点评。
+        // 如果像早先那样等模型想追问后再掷骰子拒绝，模型写的点评会是一句「但没说 Y」，
+        // 却被直接拿去换下一题——学生看到的就是"指出不足却不追问"的断头话。
+        boolean followUpAllowed = !closingRound && allowFollowUpByChance(session.getFollowUpCount());
+        if (!closingRound && !followUpAllowed) {
+            log.info("随机追问闸门未放行（follow_up_count={}），本轮不追问、只给收尾点评后下一题",
+                    session.getFollowUpCount());
+        }
+
         // —— 步骤 5：交给模型判断（任何异常都降级，绝不让异常冒泡出接口）
         FollowUpDecision modelDecision;
+        boolean modelDegraded = false;
         try {
-            modelDecision = decider.decide(session, question, answerText, closingRound);
+            modelDecision = decider.decide(session, question, answerText, closingRound, followUpAllowed);
         } catch (RuntimeException unexpected) {
             log.warn("追问判断调用模型失败，已降级为下一题：{}", unexpected.getMessage());
             modelDecision = FollowUpDecision.degraded();
+            modelDegraded = true;
         }
         if (modelDecision == null) {
             modelDecision = FollowUpDecision.degraded();
+            modelDegraded = true;
+        }
+        if (modelDecision.fallback()) {
+            modelDegraded = true;
         }
 
         // closingRound 时即使模型坚持要追问，也按规则压回下一题（追问次数是硬上限）
-        if (!closingRound && modelDecision.shouldFollowUp() && !modelDecision.followUpText().isBlank()) {
-            // 随机闸门：模型想追问也要过概率这一关，避免每道题都追满 2 次、节奏太密
-            if (allowFollowUpByChance(session.getFollowUpCount())) {
-                String feedback = orDefault(modelDecision.feedback(), DEFAULT_FEEDBACK_FOLLOW_UP);
-                record.setFeedback(feedback);
-                return new Decision(NEXT_FOLLOW_UP, false, feedback, modelDecision.followUpText().trim());
-            }
-            log.info("随机追问闸门未放行（follow_up_count={}），本次只点评、下一题", session.getFollowUpCount());
+        if (followUpAllowed && modelDecision.shouldFollowUp() && !modelDecision.followUpText().isBlank()) {
+            String feedback = orDefault(modelDecision.feedback(), DEFAULT_FEEDBACK_FOLLOW_UP);
+            record.setFeedback(feedback);
+            return new Decision(NEXT_FOLLOW_UP, false, feedback, modelDecision.followUpText().trim());
         }
 
         String feedback = orDefault(modelDecision.feedback(), DEFAULT_FEEDBACK_NEXT_QUESTION);
+        // 保底：模型没遵守「本轮不追问」仍要追问，或者点评里留着「但没说…」这类断头话时，
+        // 统一换成中性过渡，避免"提了不足却直接换题"。
+        if (looksLikeOpenCritique(feedback)
+                || (!closingRound && !followUpAllowed && modelDecision.shouldFollowUp())) {
+            feedback = DEFAULT_FEEDBACK_NEXT_QUESTION;
+        }
         record.setFeedback(feedback);
-        return new Decision(NEXT_QUESTION, false, feedback, null);
+        return new Decision(NEXT_QUESTION, false, feedback, null, modelDegraded);
     }
 
     /**
@@ -532,6 +574,26 @@ public class InterviewService {
     boolean allowFollowUpByChance(int followUpCount) {
         double rate = followUpCount <= 0 ? FIRST_FOLLOW_UP_RATE : SECOND_FOLLOW_UP_RATE;
         return randomRoll.getAsDouble() < rate;
+    }
+
+    /**
+     * 判断点评是不是「指出不足、等追问来接」的断头话。
+     *
+     * <p>本轮不追问时这种点评不能原样展示，会被换成中性过渡。</p>
+     *
+     * @param feedback 模型点评
+     * @return true = 含有「但没 / 没提到 / 缺少」这类措辞
+     */
+    private static boolean looksLikeOpenCritique(String feedback) {
+        if (feedback == null || feedback.isBlank()) {
+            return false;
+        }
+        for (String cue : OPEN_CRITIQUE_CUES) {
+            if (feedback.contains(cue)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -813,7 +875,13 @@ public class InterviewService {
             @Override
             public FollowUpDecision decide(Session session, Question question, String answerText,
                                            boolean closing) {
-                return modelFollowUp(session, question, answerText, closing);
+                return modelFollowUp(session, question, answerText, closing, !closing);
+            }
+
+            @Override
+            public FollowUpDecision decide(Session session, Question question, String answerText,
+                                           boolean closing, boolean followUpAllowed) {
+                return modelFollowUp(session, question, answerText, closing, followUpAllowed);
             }
         };
     }
@@ -843,13 +911,29 @@ public class InterviewService {
      * @return 模型判断结果；任何失败都返回"不追问"的降级结果
      */
     FollowUpDecision modelFollowUp(Session session, Question question, String answerText, boolean closing) {
+        return modelFollowUp(session, question, answerText, closing, !closing);
+    }
+
+    /**
+     * 调模型判断是否需要追问（带「追问上限 / 本轮是否允许追问」标记）。
+     *
+     * @param session         会话
+     * @param question        当前题
+     * @param answerText      作答文本
+     * @param closing         本题是否已到追问上限
+     * @param followUpAllowed 本轮随机闸门是否允许追问（false 时让模型写收尾点评，不再提不足等追问）
+     * @return 模型判断结果；任何失败都返回"不追问"的降级结果
+     */
+    FollowUpDecision modelFollowUp(Session session, Question question, String answerText,
+                                   boolean closing, boolean followUpAllowed) {
+        String note = closing ? CLOSING_ROUND_NOTE : (followUpAllowed ? "" : NO_FOLLOW_UP_NOTE);
         String userPrompt = followUpPromptTemplate
                 .replace("{{position}}", positionName(session.getPositionId()))
                 .replace("{{question}}", question.question())
                 .replace("{{follow_up_count}}", String.valueOf(session.getFollowUpCount()))
                 .replace("{{previous_follow_ups}}", previousFollowUps(session, question.id()))
                 .replace("{{answer}}", answerText)
-                .replace("{{closing_note}}", closing ? CLOSING_ROUND_NOTE : "");
+                .replace("{{closing_note}}", note);
 
         String raw;
         try {
@@ -931,18 +1015,19 @@ public class InterviewService {
                     record.getFollowUps().add(decision.followUpText());
                 }
                 QuestionView view = buildQuestionView(session, question, decision.followUpText());
-                return new AnswerResult(decision.feedback(), NEXT_FOLLOW_UP, decision.followUpText(), view);
+                return new AnswerResult(decision.feedback(), NEXT_FOLLOW_UP, decision.followUpText(), view,
+                        decision.degraded());
             }
             case NEXT_FINISH -> {
                 session.setFinished(true);
-                return new AnswerResult(decision.feedback(), NEXT_FINISH, null, null);
+                return new AnswerResult(decision.feedback(), NEXT_FINISH, null, null, decision.degraded());
             }
             default -> {
                 // next_question：换题，追问次数归零
                 session.setFollowUpCount(0);
                 Question nextQuestion = pickQuestion(session);
                 QuestionView view = buildQuestionView(session, nextQuestion, nextQuestion.question());
-                return new AnswerResult(decision.feedback(), NEXT_QUESTION, null, view);
+                return new AnswerResult(decision.feedback(), NEXT_QUESTION, null, view, decision.degraded());
             }
         }
     }
@@ -1228,19 +1313,26 @@ public class InterviewService {
     }
 
     /**
-     * 作答响应：{feedback, next, follow_up_text, question}
+     * 作答响应：{feedback, next, follow_up_text, question, degraded}
      *
      * @param feedback     点评
      * @param next         下一步：follow_up / next_question / finish
      * @param followUpText 追问文本（只有 next=follow_up 时有值，其它情况为 null）
      * @param question     下一题或追问的题目视图（next=finish 时为 null）
+     * @param degraded     本次点评是否因模型超时/不可用而走兜底（前端据此给重试/刷新提示）
      */
-    @JsonPropertyOrder({"feedback", "next", "follow_up_text", "question"})
+    @JsonPropertyOrder({"feedback", "next", "follow_up_text", "question", "degraded"})
     public record AnswerResult(
             String feedback,
             String next,
             @JsonProperty("follow_up_text") String followUpText,
-            QuestionView question) {
+            QuestionView question,
+            boolean degraded) {
+
+        /** 兼容原本的 4 参构造：默认不是降级结果。 */
+        public AnswerResult(String feedback, String next, String followUpText, QuestionView question) {
+            this(feedback, next, followUpText, question, false);
+        }
     }
 
     /**
@@ -1250,8 +1342,15 @@ public class InterviewService {
      * @param abandoned    是否放弃作答
      * @param feedback     点评
      * @param followUpText 追问文本，非追问时为 null
+     * @param degraded     是否因模型调用失败/输出不可解析而走兜底
      */
-    public record Decision(String next, boolean abandoned, String feedback, String followUpText) {
+    public record Decision(String next, boolean abandoned, String feedback, String followUpText,
+                           boolean degraded) {
+
+        /** 兼容原本的 4 参构造：默认不是降级结果。 */
+        public Decision(String next, boolean abandoned, String feedback, String followUpText) {
+            this(next, abandoned, feedback, followUpText, false);
+        }
     }
 
     /**
@@ -1260,8 +1359,15 @@ public class InterviewService {
      * @param shouldFollowUp 是否需要追问
      * @param followUpText   追问文本
      * @param feedback       点评
+     * @param fallback       是否因模型调用失败/输出不可解析而走兜底
      */
-    public record FollowUpDecision(boolean shouldFollowUp, String followUpText, String feedback) {
+    public record FollowUpDecision(boolean shouldFollowUp, String followUpText, String feedback,
+                                   boolean fallback) {
+
+        /** 兼容原本的 3 参构造：默认不是降级结果。 */
+        public FollowUpDecision(boolean shouldFollowUp, String followUpText, String feedback) {
+            this(shouldFollowUp, followUpText, feedback, false);
+        }
 
         /**
          * 降级结果：不追问、走下一题、固定点评。
@@ -1269,7 +1375,7 @@ public class InterviewService {
          * @return 降级决策
          */
         public static FollowUpDecision degraded() {
-            return new FollowUpDecision(false, "", DEGRADED_FEEDBACK);
+            return new FollowUpDecision(false, "", DEGRADED_FEEDBACK, true);
         }
     }
 
@@ -1310,6 +1416,24 @@ public class InterviewService {
          */
         default FollowUpDecision decide(Session session, Question question, String answerText, boolean closing) {
             return decide(session, question, answerText);
+        }
+
+        /**
+         * 同时带「追问上限」与「随机闸门是否允许追问」的版本。
+         *
+         * <p>默认实现故意忽略这两个标记，直接退回 4 参 / 3 参版本，
+         * 测试里的 lambda 桩不用改签名；生产实现会按标记把对应指令写进 prompt。</p>
+         *
+         * @param session         会话
+         * @param question        当前题
+         * @param answerText      作答文本
+         * @param closing         本题是否已到追问上限
+         * @param followUpAllowed 本轮随机闸门是否允许追问
+         * @return 追问决策
+         */
+        default FollowUpDecision decide(Session session, Question question, String answerText,
+                                        boolean closing, boolean followUpAllowed) {
+            return decide(session, question, answerText, closing);
         }
     }
 }

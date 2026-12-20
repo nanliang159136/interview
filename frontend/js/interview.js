@@ -221,8 +221,25 @@
 
     window.API.submitAnswer(sid, qid, text).then(function (r) {
       showThinking(false);
+      if (r.next === "finish") {
+        if (r.feedback) addBubble("interviewer", "面试官", r.feedback);
+        /* 最后一题答完：后端会给一句收尾点评（“好，最后这道题我也记下了…”）。
+           先把这句话按打字机显示完、再停一下进入等待页；否则等待遮罩会立刻盖住气泡，
+           学生看到的就是“面试官没回应直接跳报告”。 */
+        typingChain.then(function () {
+          setTimeout(finishThenReport, 1200);
+        });
+        return;
+      }
+      if (r.degraded) {
+        /* 模型超时或不可用：后端已把作答记下并换了题，但不能一声不吭直接跳过去。
+           这里给中文提示 + 「重试 / 刷新继续」两个按钮，不白屏也不丢题。 */
+        showDegradedNotice();
+        busy = false;
+        sendBtn.disabled = true;
+        return;
+      }
       if (r.feedback) addBubble("interviewer", "面试官", r.feedback);
-      if (r.next === "finish") { finishThenReport(); return; }
       if (r.question) renderQuestion(r.question);
       busy = false;
       sendBtn.disabled = false;
@@ -253,6 +270,51 @@
         : ("提交失败：" + e.message);
       alert(tip);
     });
+  }
+
+  /* ---------- 模型超时/不可用时的提示与重试（TC-024） ---------- */
+  /* 为什么不在后端直接报错：契约要求模型异常也要 200 并降级换题；
+     但前端如果静默换题，学生不知道刚才的点评为什么没了。这里补一个可见提示，
+     点「重试」重新拉当前题，点「刷新继续」整页刷新。 */
+  function showDegradedNotice() {
+    var row = document.createElement("div");
+    row.className = "chat-row is-interviewer";
+    row.innerHTML = '<div class="bubble" style="border-color:#E6B450;background:#FFF8E6">' +
+      '<span class="bubble-label">系统提示</span>' +
+      '<p class="bubble-text">面试官暂时没有响应（模型超时或不可用），本题点评未能生成；你的作答已记录。' +
+      '可以点击「重试」获取当前题目，或点击「刷新继续」。</p>' +
+      '<div style="margin-top:8px;display:flex;gap:8px;">' +
+        '<button class="btn btn-ghost" type="button" id="degradedRetryBtn">重试</button>' +
+        '<button class="btn btn-ghost" type="button" id="degradedRefreshBtn">刷新继续</button>' +
+      '</div>' +
+    '</div>';
+    chatArea.appendChild(row);
+    chatArea.scrollTop = chatArea.scrollHeight;
+
+    var retryBtn = row.querySelector("#degradedRetryBtn");
+    var refreshBtn = row.querySelector("#degradedRefreshBtn");
+    retryBtn.addEventListener("click", function () {
+      retryBtn.disabled = true;
+      refreshBtn.disabled = true;
+      retryBtn.textContent = "重试中…";
+      window.API.getQuestion(sid).then(function (q) {
+        row.parentNode.removeChild(row);
+        renderQuestion(q);
+        busy = false;
+        sendBtn.disabled = false;
+        sendBtn.textContent = "发送";
+      }).catch(function (e) {
+        retryBtn.disabled = false;
+        refreshBtn.disabled = false;
+        retryBtn.textContent = "重试";
+        var tip = row.querySelector(".bubble-text");
+        if (tip) {
+          tip.textContent = "重试失败：" + (e && e.message ? e.message : "无法连接后端") +
+            "。可以再点一次「重试」，或点「刷新继续」。";
+        }
+      });
+    });
+    refreshBtn.addEventListener("click", function () { location.reload(); });
   }
 
   /* ---------- 语音作答（T-C-04）：按住录音，再按结束并转文字 ---------- */
