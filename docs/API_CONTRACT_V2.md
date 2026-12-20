@@ -94,7 +94,7 @@
 }
 ```
 
-**成功响应（这份简历跟两个技术岗位都没关系）**：
+**成功响应（这份简历跟所有技术岗位都没关系）**：
 
 ```json
 {
@@ -107,15 +107,15 @@
 }
 ```
 
-> 为什么会有第二种：早先提示词强制模型必须从两个岗位里选一个，结果一份幼师简历被推荐成
+> 为什么会有第二种：早先提示词强制模型必须从给定的岗位列表里选一个，结果一份幼师简历被推荐成
 > 「Web 前端开发 80%」，理由还是「简历里没有 Java/MySQL 关键词」。这种硬凑比说"不合适"更伤信任，
 > 所以加了 `matched` 字段。**前端必须按它来决定要不要显示「用这个岗位面试」按钮** ——
 > `recommended` 为空时拿它去 `createSession` 会返回 400。
 
 | 字段 | 类型 | 前端怎么处理 |
 |---|---|---|
-| `matched` | boolean | **新增**。`false` = 这份简历不适合这两个岗位；此时不要显示「用这个岗位面试」按钮 |
-| `recommended` | string | **推荐岗位 id（注意不是 position_id）**；只会是 `java-backend` 或 `web-frontend`，`matched=false` 时是空字符串 |
+| `matched` | boolean | **新增**。`false` = 这份简历不适合这些技术岗位；此时不要显示「用这个岗位面试」按钮 |
+| `recommended` | string | **推荐岗位 id（注意不是 position_id）**；只会是 `java-backend` / `web-frontend` / `qa-test` / `data-dev` 之一，`matched=false` 时是空字符串 |
 | `position_name` | string | 岗位中文名，显示在结果卡片上；`matched=false` 时是「暂不合适」 |
 | `reason` | string | 一句话推荐理由，直接显示（`matched=false` 时说明这份简历是什么背景、建议怎么做） |
 | `confidence` | number | 0~1 的小数，画成进度条（如 0.8 → 80%）；`matched=false` 时不超过 0.2 |
@@ -124,9 +124,9 @@
 **失败**：`resume_text` 为空或 >2000 字 → HTTP 400，`message` 是中文，**直接用现成的错误处理显示**（`{error:{code,message}}`）。
 
 **铁律**：
-- `recommended` 只会是已有岗位 id（`java-backend` / `web-frontend`），不会返回题库里没有的岗位
+- `recommended` 只会是已有岗位 id（`java-backend` / `web-frontend` / `qa-test` / `data-dev`），不会返回题库里没有的岗位
 - 拿到 `recommended` 后**直接调 `createSession(recommended)`**，和首页选岗走同一条路（即跳 `interview.html?sid=...&pos=...`）
-- 模型不可用时后端会**自动降级成关键词判断**（含 Vue/React → 前端，含 Java/Spring → 后端），照样返回 200，前端不用报错
+- 模型不可用时后端会**自动降级成关键词判断**（按四个岗位的特征词命中数取最高；全不命中返回 `matched=false`），照样返回 200，前端不用报错
 
 ---
 

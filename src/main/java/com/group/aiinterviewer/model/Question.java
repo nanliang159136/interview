@@ -20,7 +20,7 @@ import java.util.List;
  * 这里的 @JsonProperty 主要用于写清楚"Java 名 ↔ JSON 名"的对应关系，也方便将来直接绑定。</p>
  *
  * @param id         题目唯一编号，例如 JB-T-001，全局唯一、永不复用
- * @param position   所属岗位：java-backend / web-frontend
+ * @param position   所属岗位：java-backend / web-frontend / qa-test / data-dev
  * @param category   题目类型：技术知识 / 项目经历深挖 / 场景题 / 行为题
  * @param difficulty 难度 1~3
  * @param question   题干

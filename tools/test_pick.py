@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""抽题压力测试：模拟 20 个会话取题，验证同会话不重复、分布合理。
+"""抽题压力测试：模拟 40 个会话取题（四岗位各 10 个），验证同会话不重复、分布合理。
    抽题逻辑与 A 约定的 tags ∩ focus 命中一致，仅用于数据侧自检。"""
 import json
 import os
@@ -11,11 +11,13 @@ PATH = os.path.join(ROOT, "data", "questions.json")
 
 FOCUS = {
     "java-backend": ["Java 基础", "并发与线程池", "JVM", "Spring", "MySQL", "Redis", "系统设计"],
-    "web-frontend": ["HTML/CSS", "JavaScript 核心", "浏览器渲染", "网络与缓存", "框架原理", "工程化"],
+    "web-frontend": ["HTML/CSS", "JavaScript 核心", "浏览器渲染", "网络与缓存", "框架原理", "工程化", "性能优化"],
+    "qa-test": ["测试基础", "用例设计", "接口测试", "自动化与单元测试", "数据库与SQL", "性能测试", "缺陷与流程"],
+    "data-dev": ["SQL 与优化", "数据建模", "Python 数据处理", "数仓与ETL", "数据质量", "业务与指标", "大数据基础"],
 }
 # 每个会话抽题配比：技术4 + 项目2 + 场景1 + 行为1 = 8 题
 PLAN = [("技术知识", 4), ("项目经历深挖", 2), ("场景题", 1), ("行为题", 1)]
-SESSIONS = 20
+SESSIONS = 40
 
 with open(PATH, encoding="utf-8") as f:
     qs = json.load(f)["questions"]
@@ -27,8 +29,10 @@ cat_hits = Counter()                    # 类别命中分布
 focus_hits = Counter()                  # focus 命中分布
 repeat_in_session = 0
 
+ROLES = list(FOCUS)
+
 for s in range(SESSIONS):
-    role = "java-backend" if s % 2 == 0 else "web-frontend"
+    role = ROLES[s % len(ROLES)]
     pool = [q for q in qs if q["position"] == role]
     seen = set()                         # 同会话已抽过的题
     for cat, n in PLAN:
