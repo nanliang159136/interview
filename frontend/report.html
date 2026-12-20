@@ -7,11 +7,9 @@
   <link rel="stylesheet" href="css/style.css">
   <!--
     T-C-01 阶段说明：
-    本页是静态骨架，数据为占位示例。
-    T-C-05 会接入：getReport(sid) 拉真实数据、ECharts 画雷达图
-    （CDN 加载失败时降级成本页已摆好的 CSS 条形图）、
-    分数滚动动画、问答回顾折叠、空态与打印样式。
-    现在页面不加载任何 js，双击即可打开。
+    本页初期为静态骨架，现已由 report.js 接入真实数据：
+    getReport(sid) 拉取报告，四维得分用纯 CSS 条形图渲染（不依赖外部图表库），
+    含问答回顾、空态与打印样式（导出报告走浏览器打印）。
   -->
 </head>
 <body class="is-report-loading">

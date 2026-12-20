@@ -30,7 +30,7 @@ public class Session {
     /** 会话 id：8 位小写十六进制，例如 a1b2c3d4。 */
     private String id;
 
-    /** 岗位：java-backend / web-frontend。 */
+    /** 岗位：java-backend / web-frontend / qa-test / data-dev。 */
     private String positionId;
 
     /** 创建时间（epoch 毫秒），T-A-05 用它算 duration_seconds。 */

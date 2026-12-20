@@ -156,7 +156,7 @@ public class RagService {
      * 用"覆盖率"衡量"查询被覆盖了多少"，用"密度"惩罚长段落刷分，乘上按小节类型给的权重，
      * 命中标题/标签的再乘 1.5 倍加成；最后丢掉命中不足 2 个词的、丢掉远低于首条的尾巴。</p>
      *
-     * @param positionId 岗位 id（java-backend / web-frontend），只在该岗位的片段里检索
+     * @param positionId 岗位 id（java-backend / web-frontend / qa-test / data-dev），只在该岗位的片段里检索
      * @param query      检索词（题干 + 学生答案拼出来的长文本）
      * @param topK       最多返回几个片段
      * @return 按相关度降序的片段；查不到返回空列表（不返回 null）

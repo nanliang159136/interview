@@ -23,7 +23,7 @@ window.API = (function () {
      ============================================================ */
   var API_BASE = (location.port === "8080")
     ? ""
-    : "http://10.234.184.141:8080";
+    :location.protocol + "//" + location.hostname + ":8080";
 
   /* true = 用假数据；false = 打真实后端 */
   var USE_MOCK = false;

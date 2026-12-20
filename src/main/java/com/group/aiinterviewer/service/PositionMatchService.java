@@ -58,7 +58,7 @@ public class PositionMatchService {
      * 简历里<b>一个</b>技术特征词都没有时，置信度再高也不可信，压到这个值。
      *
      * <p>这是防"模型硬选一个"的第二道闸：即使模型返回 matched=true、confidence=0.8，
-     * 只要简历里既没有前端词也没有后端词，就说明它其实没有依据。</p>
+     * 只要简历里没有任何岗位的技术特征词，就说明它其实没有依据。</p>
      */
     private static final double NO_SIGNAL_MAX_CONFIDENCE = 0.35;
 
@@ -68,8 +68,8 @@ public class PositionMatchService {
             规则：
             1. 只能从给定的岗位列表里选，绝对不要编造岗位 id。
             2. 判断依据是简历里出现的**具体技术栈和项目经历**，不要靠猜测，也不要因为出现"计算机"就随便选。
-            3. 如果简历两边都有，选证据更多的那一边。
-            4. **如果两个方向的证据都基本没有**（例如简历是教师、销售、仓库管理等非技术背景，
+            3. 如果多个岗位都有证据，选证据更多的那一个。
+            4. **如果所有岗位方向的证据都基本没有**（例如简历是教师、销售、仓库管理等非技术背景，
                或者只写了"愿意学习""做事认真"这类空话），**必须返回 `"matched": false`**，
                `recommended` 留空字符串，`confidence` 不超过 0.2，`alternatives` 返回空数组。
                这种情况不要硬选一个岗位 —— 把幼师简历推荐成"Web 前端开发 80%"，只会让人不再相信这个功能。
@@ -160,7 +160,7 @@ public class PositionMatchService {
                   ]
                 }
 
-                注意：`matched` 表示"这份简历到底适合不适合这两个技术岗位"。
+                注意：`matched` 表示"这份简历到底适合不适合上面列出的技术岗位"。
                 判断不出、或明显是其它行业背景时，必须老老实实给 false ——
                 宁可说"暂不合适"，也不要为了填空而硬选一个岗位。
                 """);
@@ -173,7 +173,7 @@ public class PositionMatchService {
      * <p>解析策略和追问判断保持一致：剥代码围栏 → 截取第一个 { 到最后一个 } →
      * Jackson 解析 → 校验 recommended 是真实岗位 id。</p>
      *
-     * <p><b>matched=false 是合法结果</b>，不是解析失败：简历跟两个技术岗位都没关系时，
+     * <p><b>matched=false 是合法结果</b>，不是解析失败：简历跟所有技术岗位都没关系时，
      * 这里要如实地返回"暂不合适"，并把置信度压到 0.2 以内。</p>
      *
      * @param raw        模型原始输出
@@ -253,7 +253,7 @@ public class PositionMatchService {
     }
 
     /**
-     * 简历里是否出现任意一个前端 / 后端特征词。
+     * 简历里是否出现任意一个岗位的技术特征词。
      *
      * @param text 简历原文
      * @return true 表示至少命中一个技术特征词
@@ -272,17 +272,17 @@ public class PositionMatchService {
      */
     private String notMatchedReason(String resumeText) {
         if (hasAnyTechSignal(resumeText)) {
-            return "这份简历和这两个岗位的技术要求差距较大，暂时给不出匹配建议。";
+            return "这份简历和当前几个技术岗位的技术要求差距较大，暂时给不出匹配建议。";
         }
-        return "简历里没有看到与后端或前端相关的技术栈和项目经历，"
+        return "简历里没有看到与后端、前端、测试或数据相关的技术栈和项目经历，"
                 + "可以先补充一段技术项目描述，或换一份技术简历试试。";
     }
 
     /**
      * 关键词降级：数一数简历里哪个岗位的特征词最多。
      *
-     * <p>为什么不再写成"前端 vs 后端"二选一：岗位已经从 2 个扩到 4 个，
-     * 二选一逻辑会让测试开发、数据开发永远匹配不到（任何简历都被塞进前两个岗位）。
+     * <p>为什么不再写成"前端 vs 后端"二选一：岗位已扩到 4 个，
+     * 二选一逻辑会让测试开发、数据开发永远匹配不到（任何简历都会被塞进 java-backend / web-frontend）。
      * 现在按<b>任意岗位数</b>排序取最高，特征词从
      * {@link PositionService#matchSignalsOf(String)} 取，加岗位不用改这里。</p>
      *
@@ -409,7 +409,7 @@ public class PositionMatchService {
      * @param reason       推荐理由（至少一句话，不会为空）
      * @param confidence   置信度 0~1（{@code matched=false} 时不超过 0.2）
      * @param alternatives 备选岗位（可能为空数组；{@code matched=false} 时一定是空数组）
-     * @param matched      这份简历是否真的适合这两个技术岗位之一
+     * @param matched      这份简历是否真的适合某个技术岗位
      */
     public record MatchResult(
             @JsonProperty("recommended") String recommended,

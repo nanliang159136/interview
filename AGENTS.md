@@ -14,7 +14,7 @@
 背后有团队整理的知识库，评分时检索其中要点作依据（RAG）。
 
 - 提交截止 **2026-12-23 12:00**，答辩 **2026-12-23 13:00 起**
-- 团队 4 人 + 组长，基本零基础，**宁可少做，不要做一半**
+- 团队 4 人（A 李湘湘兼任组长），基本零基础，**宁可少做，不要做一半**
 
 ---
 
@@ -22,12 +22,12 @@
 
 | 层 | 选型 |
 |---|---|
-| 前端 | 纯 HTML + CSS + 原生 JS（ES6），**不引入框架、不引入构建工具**；图表用 ECharts CDN，离线时降级为纯 CSS 条形图 |
+| 前端 | 纯 HTML + CSS + 原生 JS（ES6），**不引入框架、不引入构建工具、不引入图表库**；报告页四维条形图用纯 CSS 绘制 |
 | 后端 | **J = JDK 19 + Spring Boot 3.3.5 + Maven**（已定稿；方案 P 作废） |
 | 大模型 | 阿里云百炼 `qwen-plus`（OpenAI 兼容模式，与语音识别同一个 Key）/ 备选 DeepSeek、智谱 GLM，均为 OpenAI 兼容接口，换模型只改 baseUrl + model |
 | 数据 | 内存结构 + JSON 文件；**不引入 MySQL / Redis / MongoDB** |
 | RAG | v1 关键词匹配打分；不引入向量库 |
-| 语音 | 浏览器 MediaRecorder 录 webm → `POST /api/asr` → 后端转发云端 ASR → 文字回填输入框 |
+| 语音 | 浏览器 MediaRecorder 录 webm → `POST /api/asr` → 本地 ffmpeg 转码 → 百炼 `qwen3-asr-flash` 识别 → 文字回填输入框 |
 
 ### 明确不做（范围红线，AI 不得扩展）
 登录注册权限 · 摄像头/人脸/表情 · 移动端 App · 云部署 · 微服务 · 消息队列 · 前端工程化构建 · 多数据库
@@ -38,7 +38,7 @@
 
 ### 2.1 通用约定
 
-- 基础地址：方案 P → `http://127.0.0.1:8000`；方案 J → `http://localhost:8080`
+- 基础地址：`http://localhost:8080`（方案 J；方案 P 已作废）
 - 请求/响应均为 `application/json`，编码 UTF-8
 - **成功**：直接返回业务对象（不包 `code/message/data` 外壳）
 - **失败**：HTTP 状态码 4xx/5xx + 统一错误体：
@@ -63,7 +63,7 @@
 ```json
 { "msg": "pong", "llm_ok": true, "version": "0.1.0" }
 ```
-> `llm_ok`：后端能否连上大模型（**做一次 1 秒超时的探测，不能真的发起一次完整对话**）。
+> `llm_ok`：后端能否连上大模型（**做一次 5 秒超时的轻量探测，不发起完整对话；成功缓存 120 秒、失败缓存 5 秒**）。
 
 **② `GET /api/positions`** —— 岗位列表
 
@@ -74,7 +74,13 @@
     "focus": ["Java 基础","并发与线程池","JVM","Spring","MySQL","Redis","系统设计"] },
   { "id": "web-frontend", "name": "Web 前端开发",
     "description": "面向校招 Web 前端岗位的模拟面试",
-    "focus": ["HTML/CSS","JavaScript 核心","浏览器渲染","网络与缓存","框架原理","工程化"] }
+    "focus": ["HTML/CSS","JavaScript 核心","浏览器渲染","网络与缓存","框架原理","工程化","性能优化"] },
+  { "id": "qa-test", "name": "测试开发工程师",
+    "description": "面向校招测试开发岗位的模拟面试",
+    "focus": ["测试基础","用例设计","接口测试","自动化与单元测试","数据库与SQL","性能测试","缺陷与流程"] },
+  { "id": "data-dev", "name": "数据开发工程师",
+    "description": "面向校招数据开发岗位的模拟面试",
+    "focus": ["SQL 与优化","数据建模","Python 数据处理","数仓与ETL","数据质量","业务与指标","大数据基础"] }
 ] }
 ```
 
@@ -161,6 +167,11 @@
 - `answered_count` 与 `total_count` 必须与 `qa_history` 的长度自洽
 - `qa_history[].follow_ups` 是**对象数组**，每项 `{ "question": "追问的问题", "answer": "学生对追问的回答" }`；`qa_history[].answer` 只放学生对**原题**的首轮回答，追问的回答放在 `follow_ups` 里、不要拼进 `answer`；追问没回答时 `answer` 为 `""`，没有追问时 `follow_ups` 为 `[]`
 
+**⑨ `GET /api/sessions`** —— 历史报告列表（`?limit=20`，默认 20、上限 100，按创建时间倒序；返回 `{total, sessions:[...]}`）
+**⑩ `POST /api/match`** —— 简历匹配：请求 `{"resume_text":"..."}`，返回 `matched / recommended / position_name / reason / confidence / alternatives`
+
+> ⑨⑩ 的完整字段、示例与限制见 `docs/API_CONTRACT_V2.md`；前 8 个接口以本节为准。
+
 ---
 
 ## 3. 数据文件契约
@@ -170,25 +181,32 @@
 ```json
 {
   "version": 1,
-  "updated_at": "2026-12-12",
+  "updated_at": "2026-12-15",
   "questions": [
     {
       "id": "JB-T-001",
       "position": "java-backend",
       "category": "技术知识",
+      "tags": ["Java 基础", "集合"],
       "difficulty": 2,
-      "question": "HashMap 与 ConcurrentHashMap 的区别？",
-      "key_points": ["线程安全", "分段锁/CAS", "扩容", "使用场景"],
-      "follow_ups": ["高并发下你会怎么选？"],
-      "good_answer": "ConcurrentHashMap 通过 CAS + synchronized 保证线程安全……",
-      "tags": ["集合", "并发"]
+      "question": "说说 HashMap 在 JDK8 里的底层结构是怎样的？",
+      "key_points": [
+        "底层是数组加链表结构",
+        "冲突多时转成红黑树",
+        "默认初始容量为16",
+        "负载因子默认0.75",
+        "扩容时容量变为两倍"
+      ],
+      "follow_ups": ["HashMap 是怎么扩容的？", "HashMap 和 Hashtable 有什么区别？"],
+      "good_answer": "HashMap 底层是数组加链表，冲突多时转红黑树；默认容量 16、负载因子 0.75，扩容翻倍……"
     }
   ]
 }
 ```
 
-**约束**：`position` 只能是 `java-backend` / `web-frontend`；`category` 只能是 `技术知识` / `项目经历深挖` / `场景题` / `行为题`；
-`key_points` **必须是数组**（不是分号字符串）；`id` 全局唯一、永不复用。
+**约束**：`position` 只能是 `java-backend` / `web-frontend` / `qa-test` / `data-dev` 四值之一；`category` 只能是 `技术知识` / `项目经历深挖` / `场景题` / `行为题`；
+`id` 格式为 `JB/FE/TD/DA` + `T/P/S/B` + 三位编号（如 `JB-T-001`），全局唯一、永不复用；
+`key_points` **必须是 3~5 条、每条 6~20 字的完整句子数组**（不是关键词堆或分号字符串）。
 
 ### 3.2 `knowledge_base/{position}/*.md`（B 产出，A 读取做 RAG）
 
@@ -201,28 +219,38 @@ position: java-backend
 topic: Redis
 tags: [缓存, 穿透, 雪崩]
 difficulty: 2
-source: 牛客网面经整理 + Redis 官方文档
+source: 牛客面经整理 + 官方文档
 ---
 
 # Redis 缓存设计
 
 ## 核心概念
-（200~400 字）
+缓存穿透指查询数据库也不存在的数据，缓存不会命中，请求直达数据库；击穿是热点 key 失效瞬间大量请求回源；雪崩是大量 key 同时失效导致数据库压力骤增。三者应对方式不同：穿透用空值缓存或布隆过滤器，击穿用互斥锁或逻辑过期，雪崩用随机过期时间和多级缓存。
 
 ## 校招常见提问
 - 缓存穿透、击穿、雪崩的区别和应对？
+- Redis 常见的过期策略和淘汰策略有哪些？
+- 缓存和数据库的数据一致性怎么保证？
 
 ## 答题要点
-用短句罗列，这段会被 RAG 检索后送给模型判分：
-- 穿透 → 空值缓存 / 布隆过滤器
-- 击穿 → 互斥锁 / 逻辑过期
-- 雪崩 → 随机过期时间 / 多级缓存
+用完整短句罗列（8~12 条，每条不少于 6 字），这段会被 RAG 检索后送给模型判分：
+- 缓存穿透：请求不存在的数据，用空值缓存或布隆过滤器
+- 缓存击穿：热点 key 过期，用互斥锁或逻辑过期
+- 缓存雪崩：大量 key 同时过期，用过期间加随机值或多级缓存
+- 缓存穿透和击穿的核心区别是数据是否存在
+- 布隆过滤器判断不存在一定准确，判断存在有误判
+- 互斥锁只让一个线程回源，其余线程等待或返回旧值
+- 逻辑过期不真正过期，后台异步重建缓存
+- 多级缓存包括本地缓存和分布式缓存
+- 缓存一致性常用先更新数据库再删除缓存
+- 热点 key 可以加本地缓存或拆分 key 分散压力
 
 ## 优秀回答范例
-（100~200 字，口语化）
+缓存穿透是查了数据库也没有的数据，所以缓存永远不会命中，请求会一直打到数据库。我会先用空值缓存兜底，再对明显不存在的 key 加布隆过滤器；击穿是热点 key 过期瞬间大量请求回源，用互斥锁只放一个线程重建；雪崩是大量 key 同时过期，给过期时间加随机值并做多级缓存。
 
 ## 常见错误回答
-- 只说"加缓存"而不说明失效策略
+- 只说"加缓存"而不说明失效和更新策略
+- 把缓存穿透、击穿、雪崩三个概念混为一谈
 ```
 
 > A 的检索器按 `##` 二级标题切块，**标题名必须严格是「核心概念 / 校招常见提问 / 答题要点 / 优秀回答范例 / 常见错误回答」**，
@@ -260,9 +288,8 @@ source: 牛客网面经整理 + Redis 官方文档
 ## 5. Git 协作规范（四人都要守）
 
 ### 5.1 分支
-- `main` —— **永远可运行**，已开启分支保护，只能通过 PR 合并
-- 每人一条长期分支：`feat/backend`（A）、`data/knowledge`（B）、`feat/frontend`（C）、`docs/engineering`（D）
-- 细粒度修复可用 `fix/xxx`
+- `main` —— **保持可运行**，所有改动通过 PR 合并；当前仓库未启用 GitHub 分支保护，合并前在 PR 内人工确认 diff 与验证步骤
+- 开发不建长期个人分支：每次从最新 `main` 开短生命周期分支（`feat/xxx` / `fix/xxx` / `docs/xxx` / `data/xxx`），PR 合并后即可删除
 
 ### 5.2 提交信息
 ```
@@ -276,14 +303,16 @@ chore: 添加 .gitignore
 
 ### 5.3 每次改完代码的标准动作（四步，缺一不可）
 ```bash
-git checkout feat/backend        # 切到自己的分支
-git pull                         # 先同步
-git add -A
-git commit -m "feat: 增加会话创建与取题接口"
-git push                         # 推到远程
+git checkout main
+git pull
+git checkout -b fix/xxx          # 按改动类型开短分支（feat/fix/docs/data）
+# 只暂存本次改动涉及的文件，别用 git add -A 误带无关修改
+git add 改动的文件...
+git commit -m "fix: 修复xxx"
+git push -u origin fix/xxx
 ```
 然后到 GitHub 网页**开一个 Pull Request**（标题与提交信息一致，描述里写"改了哪些文件、怎么验证"），
-**自己不可直接合 main**——由组长或 D 审核后合并。
+**PR 由组长或 D 审核后合并**（当前无强制保护，靠约定不直接往 `main` 推）。
 
 ### 5.4 红线
 - **绝不 `git push -f`**
@@ -298,7 +327,7 @@ git push                         # 推到远程
 2. **一次最多产出 3~5 个文件**，宁可分批
 3. 代码注释用**中文**，变量名用英文；解释"这段在解决什么问题"，因为使用者要能在答辩时逐行讲清
 4. 报错必须转成可读中文；**不得把堆栈或 API Key 暴露给前端**
-5. API Key **只从环境变量 / `.env` 读取**，任何情况下不得写入源码
+5. API Key **只从环境变量读取**（Spring Boot 不会自动加载 `.env`；`.env.example` 只是变量名说明），任何情况下不得写入源码
 6. 模型名单、SDK 版本、API 参数等不确定的信息，**优先按官方文档**；无法确认就留注释 `// 【待核实】` 并在回复里指出
 7. **不要编造"已测试通过"**——你没跑过就说没跑过
 8. 完成后，回复里**必须包含四件事**：

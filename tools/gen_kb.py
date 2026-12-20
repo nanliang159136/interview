@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成 knowledge_base/ 下 30 篇知识库文章。内容人工撰写，脚本统一模板并落盘。"""
+"""生成 knowledge_base/ 下 60 篇知识库文章（四岗位各 15 篇）。内容人工撰写，脚本统一模板并落盘。"""
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
