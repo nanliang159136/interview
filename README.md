@@ -108,11 +108,11 @@ mvn spring-boot:run
 | 数据像被缓存住 | 后端已加 `Cache-Control: no-store`；仍异常时强刷浏览器（Ctrl+F5） |
 | 后端未启动 | 页面应显示中文提示而非白屏；若白屏，按接口对齐检查清单第 4 节记录缺陷 |
 
-## 交付物索引
+## 交付物索引（对应赛题第六章第 1~4 项提交材料）
 
-| 材料 | 位置 |
+| 材料 | 仓库中的具体路径 |
 |---|---|
-| ① 源代码 | `src/main/java/`、`pom.xml`（后端）；`frontend/`（前端） |
-| ② 本地知识库资料 | `knowledge_base/`（60 篇）；题库 `data/questions.json`（165 题） |
-| ③ 工程过程文档 | `docs/01_需求分析.md` ~ `docs/07_团队协作记录.md` |
-| ④ Git 仓库 | https://github.com/nanliang159136/interview |
+| 第 1 项 项目源代码 | `src/main/java/`、`pom.xml`（后端）；`frontend/`（前端） |
+| 第 2 项 本地知识库资料 | `knowledge_base/`（60 篇，四岗各 15 篇）；题库 `data/questions.json`（165 题）、`题库_按岗位拆分.xlsx` |
+| 第 3 项 工程开发过程文档及相关材料 | `docs/01_需求分析.md`~`docs/07_团队协作记录.md`；`docs/API_CONTRACT_V2.md`、`AGENTS.md`；`tests/`（测试用例表、1.0 回归清单）；`assets/`（截图/录屏）；`tools/`（校验与生成脚本） |
+| 第 4 项 项目 Git 远程仓库链接 | https://github.com/nanliang159136/interview |
