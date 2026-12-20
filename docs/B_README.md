@@ -29,8 +29,7 @@
 │   ├── rewrite_kp.py                   key_points 返工辅助脚本
 │   └── test_pick.py                    抽题压力测试
 ├── docs/
-│   ├── SCHEMA.md                       数据结构约定（A 对接前先读）
-│   └── 讲解版三题.md                    答辩备用素材
+│   └── SCHEMA.md                       数据结构约定（A 对接前先读）
 └── 题库_按岗位拆分.xlsx                 按岗位拆分的题库，方便发给 A / 人工审阅
 ```
 
