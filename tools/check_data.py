@@ -25,10 +25,8 @@ CAT_BY_LETTER = {"T": "技术知识", "P": "项目经历深挖", "S": "场景题
 ROLE_BY_PREFIX = {"JB": "java-backend", "FE": "web-frontend",
                   "TD": "qa-test", "DA": "data-dev"}
 
-# 已交付岗位：必须满足下面的数量下限，缺一题就报错
-DELIVERED_POSITIONS = ("java-backend", "web-frontend")
-# 扩充中岗位：没有题时只提醒（还没开工），一旦有题就按同样的下限严格检查
-PLANNED_POSITIONS = ("qa-test", "data-dev")
+# 四个岗位均已交付：每岗都必须满足下面的数量下限，缺一题就报错
+DELIVERED_POSITIONS = ("java-backend", "web-frontend", "qa-test", "data-dev")
 
 # 每个岗位的目标配额：技术 / 项目深挖 / 场景 / 行为
 TARGET_PER_POSITION = {"技术知识": 20, "项目经历深挖": 10, "场景题": 6, "行为题": 4}
@@ -46,7 +44,7 @@ DIRECTION_QUOTA = {
                  "数据质量": 6, "业务与指标": 5, "大数据基础": 5},
 }
 
-# 全部交付后的总题数目标：java 40 + web 45 + qa-test 40 + data-dev 40 = 165；达到之前只提示，不报错，避免扩充期间每次都红
+# 全部交付后的总题数目标：java 40 + web 45 + qa-test 40 + data-dev 40 = 165；低于目标直接报错
 TARGET_TOTAL = sum(EXPECT.values())
 
 errors = []
@@ -163,24 +161,14 @@ def main():
                 d = hit[0]
                 dir_count[role][d] = dir_count[role].get(d, 0) + 1
 
-    # 数量分布
-    if len(qs) < 80:
-        err("总题数 %d < 80（现有两岗的底线）" % len(qs))
-    elif len(qs) < TARGET_TOTAL:
-        warns.append("总题数 %d，目标 %d（java-backend 40 / web-frontend 45 / qa-test 40 / data-dev 40），差额 %d 题"
-                     % (len(qs), TARGET_TOTAL, TARGET_TOTAL - len(qs)))
+    # 数量分布（四岗全部交付，缺题/缺题型都直接报错）
+    if len(qs) < TARGET_TOTAL:
+        err("总题数 %d < 目标 %d（java-backend 40 / web-frontend 45 / qa-test 40 / data-dev 40）"
+            % (len(qs), TARGET_TOTAL))
 
     for (pos, cat), n in EXPECT.items():
         have = counts.get((pos, cat), 0)
-        if have >= n:
-            continue
-        if pos in DELIVERED_POSITIONS:
-            err("分布不足 %s-%s: %d < %d" % (pos, cat, have, n))
-        elif counts.get((pos, "技术知识"), 0) + counts.get((pos, "项目经历深挖"), 0) \
-                + counts.get((pos, "场景题"), 0) + counts.get((pos, "行为题"), 0) == 0:
-            warns.append("%s 尚未交付（0 题），暂不检查配额" % pos)
-            break
-        else:
+        if have < n:
             err("分布不足 %s-%s: %d < %d" % (pos, cat, have, n))
 
     # 新岗位方向配额精确校验（任务卡 2.4 / 3.4：tags 逐字对齐方向）
