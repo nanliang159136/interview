@@ -343,8 +343,8 @@ class ScoringServiceTest {
     // ==========================================================
 
     @Test
-    @DisplayName("答非所问的降级报告：correctness 低分 + 亮点说\"不是同一个方向\"，绝不写\"方向是对的\"")
-    void offTopicAnswerNeverClaimsRightDirection() {
+    @DisplayName("答非所问的降级报告：亮点不写批评（不出现\"不是同一个方向\"），不足里写清漏掉的要点")
+    void offTopicAnswerNeverAppearsInHighlights() {
         Session session = newSession();
         session.getAnswers().add(new AnswerRecord("JB-P-001",
                 "挑一个你做过的最有技术含量的项目，讲讲你负责的部分和遇到的最大困难。",
@@ -353,11 +353,67 @@ class ScoringServiceTest {
         Report report = normalize(session, "模型不可用", true);
 
         assertEquals(1.5, report.scores().correctness(), "这条回答一条要点都没命中，correctness 必须是 1.5");
-        String highlight = report.highlights().get(0);
-        assertTrue(highlight.contains("不是同一个方向"), "答非所问必须如实说破，实际=" + highlight);
-        assertFalse(highlight.contains("方向是对的"),
-                "一边给 1.5 分一边说方向是对的，就是报告自己打自己脸，实际=" + highlight);
-        assertTrue(highlight.contains("项目背景与规模"), "要写清本题考察的要点名，实际=" + highlight);
+        String allHighlights = String.join(" | ", report.highlights());
+        assertFalse(allHighlights.contains("不是同一个方向"),
+                "“不是同一个方向”是批评，不能出现在亮点栏，实际=" + allHighlights);
+        assertFalse(allHighlights.contains("方向是对的"), "更不能写\"方向是对的\"");
+        assertTrue(allHighlights.contains("完成了本场面试的作答"),
+                "整场都没命中要点时，亮点只给中性的完成说明，实际=" + allHighlights);
+
+        String allWeaknesses = String.join(" | ", report.weaknesses());
+        assertTrue(allWeaknesses.contains("项目背景与规模"),
+                "漏掉的要点应该在不足栏里写清，实际=" + allWeaknesses);
+    }
+
+    @Test
+    @DisplayName("报告 JSON 格式坏 → 自动重试一次模型，第二次合法则采用模型结果、不降级")
+    void retriesOnceWhenReportJsonIsBroken() {
+        int[] calls = {0};
+        LlmService stub = new LlmService("", "https://example.invalid", "qwen-plus") {
+            @Override
+            public String chatForReport(String system, String user) {
+                calls[0]++;
+                if (calls[0] == 1) {
+                    return "{\"scores\": {\"correctness\": 4.2, broken";
+                }
+                return "{\"scores\":{\"correctness\":4.2,\"depth\":4.0,\"logic\":4.0,\"match\":4.0},"
+                        + "\"highlights\":[\"能说出线程安全的做法\"],\"weaknesses\":[\"边界条件说得少\"],"
+                        + "\"suggestions\":[\"补充边界场景的说明\"],\"references\":[]}";
+            }
+        };
+        ScoringService retryService = new ScoringService(stub, new PositionService(), questionBankService,
+                new RagService("./knowledge-base-must-not-exist"), 8);
+
+        Report report = retryService.generate(sessionWithTwoAnswers());
+
+        assertEquals(2, calls[0], "第一次 JSON 坏了应该只重试一次");
+        assertEquals(4.2, report.scores().correctness(), "重试成功后应采用模型返回的分数");
+        assertTrue(report.suggestions().stream().anyMatch(x -> x.contains("补充边界场景的说明")),
+                "重试成功后应使用模型建议，实际=" + report.suggestions());
+        assertFalse(report.suggestions().stream().anyMatch(x -> x.contains("快速评估")),
+                "重试成功就不应再是降级报告");
+    }
+
+    @Test
+    @DisplayName("报告 JSON 两次都坏 → 最多重试一次，仍降级为规则评估并带降级说明")
+    void fallsBackAfterSingleRetryWhenJsonStillBroken() {
+        int[] calls = {0};
+        LlmService stub = new LlmService("", "https://example.invalid", "qwen-plus") {
+            @Override
+            public String chatForReport(String system, String user) {
+                calls[0]++;
+                return "抱歉，这次不是 JSON。";
+            }
+        };
+        ScoringService retryService = new ScoringService(stub, new PositionService(), questionBankService,
+                new RagService("./knowledge-base-must-not-exist"), 8);
+
+        Report report = retryService.generate(sessionWithTwoAnswers());
+
+        assertEquals(2, calls[0], "最多重试一次，不能无限调模型");
+        assertNotNull(report.scores());
+        assertTrue(report.suggestions().stream().anyMatch(x -> x.contains("本次为快速评估")),
+                "重试后仍坏必须降级并带说明，实际=" + report.suggestions());
     }
 
     @Test

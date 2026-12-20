@@ -110,7 +110,8 @@
   "next": "follow_up",
   "follow_up_text": "那 ConcurrentHashMap 是怎么保证扩容线程安全的？",
   "question": { "qid": "JB-T-001", "question": "那 ConcurrentHashMap 是怎么保证扩容线程安全的？",
-                "type": "技术知识", "round": 2, "is_follow_up": true, "index": 1, "total": 8 }
+                "type": "技术知识", "round": 2, "is_follow_up": true, "index": 1, "total": 8 },
+  "degraded": false
 }
 ```
 
@@ -122,8 +123,11 @@
 | `next_question` | 换下一题 | 渲染 `question` 为新气泡 | 下一题 |
 | `finish` | 面试结束 | 调用 `POST /finish`，跳报告页 | `null` |
 
+**`degraded`（2026-12-20 新增，布尔，默认 `false`）**：`true` 表示模型超时/不可用或输出无法解析，后端走了兜底（此时 `next` 一般是 `next_question`，`feedback` 为固定过渡句）。
+前端收到 `degraded:true` 时**不要静默跳题**，应显示中文提示并提供「重试（重新获取当前题）」/「刷新继续」按钮（`frontend/js/interview.js` 的 `showDegradedNotice`）；不要靠匹配 `feedback` 文案判断。
+
 > **兜底铁律**：无论大模型是否成功、决策层抛出何种异常，该接口**必须返回 200 且 `next` 必为三者之一**。
-> 解析失败就降级为 `next_question`。
+> 解析失败就降级为 `next_question`，同时把 `degraded` 置为 `true`。
 
 **⑥ `POST /api/asr`** —— 语音转文字
 
