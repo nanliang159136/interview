@@ -11,14 +11,10 @@ MIN_LEN = {"核心概念": 100, "校招常见提问": 40, "答题要点": 120, "
 
 # 四个岗位的目录名（与 PositionService 的 focus、题库 ID 前缀一致）
 ROLES = ("java-backend", "web-frontend", "qa-test", "data-dev")
-# 已交付岗位：目录必须存在且每岗 ≥15 篇，缺一篇就报错
-DELIVERED_ROLES = ("java-backend", "web-frontend")
 TARGET_PER_ROLE = 15
 TARGET_TOTAL = len(ROLES) * TARGET_PER_ROLE  # 60
-BASE_TOTAL = len(DELIVERED_ROLES) * TARGET_PER_ROLE  # 30
 
 errors = []
-warns = []
 files = []
 counts = {role: 0 for role in ROLES}
 
@@ -26,10 +22,7 @@ counts = {role: 0 for role in ROLES}
 for role in ROLES:
     d = os.path.join(KB, role)
     if not os.path.isdir(d):
-        if role in DELIVERED_ROLES:
-            errors.append("缺少目录 knowledge_base/%s" % role)
-        else:
-            warns.append("knowledge_base/%s 尚未交付（目录不存在），暂不检查配额" % role)
+        errors.append("缺少目录 knowledge_base/%s" % role)
         continue
     for name in sorted(os.listdir(d)):
         if name.endswith(".md"):
@@ -108,24 +101,14 @@ def check(role, name, path):
 for role, name, path in files:
     check(role, name, path)
 
-# 总数：先守两岗底线 30，再提醒四岗目标 60；达到目标前只提示不判错，避免扩充期间每次都红
-if len(files) < BASE_TOTAL:
-    errors.append("知识库总篇数 %d < %d（现有两岗的底线）" % (len(files), BASE_TOTAL))
-elif len(files) < TARGET_TOTAL:
-    warns.append("知识库总篇数 %d，目标 %d（四岗各 %d 篇），差额 %d 篇"
-                 % (len(files), TARGET_TOTAL, TARGET_PER_ROLE, TARGET_TOTAL - len(files)))
+# 四岗全部交付：总篇数不足 60 直接报错
+if len(files) < TARGET_TOTAL:
+    errors.append("知识库总篇数 %d < 目标 %d（四岗各 %d 篇）"
+                  % (len(files), TARGET_TOTAL, TARGET_PER_ROLE))
 
 for role in ROLES:
     n = counts[role]
-    if n >= TARGET_PER_ROLE:
-        continue
-    if role in DELIVERED_ROLES:
-        errors.append("%s 篇数 %d < %d" % (role, n, TARGET_PER_ROLE))
-    elif n == 0:
-        # 目录不存在时上面已经加过提醒；目录存在但为空也提醒一句
-        if os.path.isdir(os.path.join(KB, role)):
-            warns.append("knowledge_base/%s 尚未交付（0 篇），暂不检查配额" % role)
-    else:
+    if n < TARGET_PER_ROLE:
         errors.append("%s 篇数 %d < %d" % (role, n, TARGET_PER_ROLE))
 
 print("=" * 56)
@@ -141,5 +124,3 @@ if errors:
 
 detail = " / ".join("%s %d" % (role, counts[role]) for role in ROLES if counts[role] > 0)
 print("✓ 全部通过：共 %d 篇（%s），格式错误 0 处" % (len(files), detail))
-for w in warns:
-    print("  · 提醒：%s" % w)
