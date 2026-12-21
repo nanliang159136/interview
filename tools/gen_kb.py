@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""生成 knowledge_base/ 下 60 篇知识库文章（四岗位各 15 篇）。内容人工撰写，脚本统一模板并落盘。"""
+"""生成 knowledge_base/ 下 60 篇知识库文章（四岗位各 15 篇）。内容由团队借助 AI 辅助起草并经人工校对，脚本统一模板并落盘。"""
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KB = os.path.join(ROOT, "knowledge_base")
-SOURCE = "牛客面经整理 + 官方文档"
+# 来源口径：如实写团队借助 AI 起草、人工校对，考点范围参考牛客高频面经与官方文档，不夸大成抓取/搬运
+SOURCE = "团队整理（AI 辅助起草 + 人工校对），参考牛客高频考点与官方文档"
 JAVA = "java-backend"
 WEB = "web-frontend"
 QA = "qa-test"

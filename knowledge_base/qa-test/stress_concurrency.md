@@ -4,7 +4,7 @@ position: qa-test
 topic: 性能测试
 tags: [性能测试, 并发, 压测]
 difficulty: 2
-source: 牛客面经整理 + 官方文档
+source: 团队整理（AI 辅助起草 + 人工校对），参考牛客高频考点与官方文档
 ---
 
 ## 核心概念

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成 data/questions.json。内容由人工撰写，脚本只负责统一格式与落盘。"""
+"""生成 data/questions.json。内容由团队借助 AI 辅助起草并经人工校对，脚本只负责统一格式与落盘。"""
 import json
 import os
 import re

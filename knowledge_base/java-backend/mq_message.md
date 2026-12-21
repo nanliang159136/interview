@@ -4,7 +4,7 @@ position: java-backend
 topic: 消息队列
 tags: [消息队列, MQ, 异步]
 difficulty: 2
-source: 牛客面经整理 + 官方文档
+source: 团队整理（AI 辅助起草 + 人工校对），参考牛客高频考点与官方文档
 ---
 
 ## 核心概念
