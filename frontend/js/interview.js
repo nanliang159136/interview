@@ -25,18 +25,41 @@
 
   var currentQ = null;
   var busy = false;
-  var startAt = Date.now();
   var recorder = null;
   var audioChunks = [];
   var recording = false;
 
+  /* 计时（TC-008）：刷新页面不能把已用时归零，所以开始时间按 sid 存在本地，
+     重新打开同一个会话时接着原来的时间往下算；只有新会话（新 sid）才从 0 开始。 */
+  var TIMER_KEY = sid ? "aiInterview:startAt:" + sid : "";
+  function loadStartAt() {
+    if (TIMER_KEY) {
+      try {
+        var saved = parseInt(localStorage.getItem(TIMER_KEY), 10);
+        if (saved > 0 && saved <= Date.now()) return saved;
+        localStorage.setItem(TIMER_KEY, String(Date.now()));
+      } catch (e) { /* 隐私模式/禁用存储时退回内存计时，不影响作答 */ }
+    }
+    return Date.now();
+  }
+  var startAt = loadStartAt();
+  var timerHandle = null;
+
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
 
+  function refreshTimerText() {
+    var s = Math.max(0, Math.floor((Date.now() - startAt) / 1000));
+    timerEl.textContent = "已用时 " + pad(Math.floor(s / 60)) + ":" + pad(s % 60);
+  }
+
   function startTimer() {
-    setInterval(function () {
-      var s = Math.floor((Date.now() - startAt) / 1000);
-      timerEl.textContent = "已用时 " + pad(Math.floor(s / 60)) + ":" + pad(s % 60);
-    }, 1000);
+    refreshTimerText();
+    if (timerHandle) clearInterval(timerHandle);
+    timerHandle = setInterval(refreshTimerText, 1000);
+  }
+
+  function stopTimer() {
+    if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
   }
 
   function setProgress(index, total) {
@@ -151,6 +174,47 @@
     setProgress(q.index, q.total);
   }
 
+  /* 会话已经结束时，刷新/重新打开面试页不能再把旧题拿出来让人继续答（TC-008）。
+     后端 /question 会返回 finished=true，这里统一拦在渲染之前。 */
+  function handleQuestion(q) {
+    if (q && q.finished) {
+      showSessionFinished();
+      return false;
+    }
+    renderQuestion(q);
+    return true;
+  }
+
+  function showSessionFinished() {
+    currentQ = null;
+    busy = true;
+    stopTimer();
+    if (timerEl) timerEl.textContent = "面试已结束";
+    progressText.textContent = "本次面试已结束";
+    progressFill.style.width = "100%";
+    input.disabled = true;
+    sendBtn.disabled = true;
+    endBtn.disabled = true;
+    if (micBtn) micBtn.disabled = true;
+    chatArea.innerHTML = "";
+
+    addBubble("interviewer", "面试官", "本次面试已经结束了，不能再继续作答。可以查看评估报告，或返回首页重新开始。", true);
+    var row = document.createElement("div");
+    row.className = "chat-row is-interviewer";
+    row.innerHTML =
+      '<div class="bubble">' +
+        '<span class="bubble-label">系统提示</span>' +
+        '<div style="margin-top:8px;display:flex;gap:8px;">' +
+          '<button class="btn btn-primary" type="button" id="finishedReportBtn">查看评估报告</button>' +
+          '<button class="btn btn-ghost" type="button" id="finishedHomeBtn">返回首页</button>' +
+        '</div>' +
+      '</div>';
+    chatArea.appendChild(row);
+    chatArea.scrollTop = chatArea.scrollHeight;
+    row.querySelector("#finishedReportBtn").addEventListener("click", goReport);
+    row.querySelector("#finishedHomeBtn").addEventListener("click", function () { location.href = "index.html"; });
+  }
+
   function goReport() {
     location.href = "report.html?sid=" + encodeURIComponent(sid);
   }
@@ -240,7 +304,7 @@
         return;
       }
       if (r.feedback) addBubble("interviewer", "面试官", r.feedback);
-      if (r.question) renderQuestion(r.question);
+      if (r.question && !handleQuestion(r.question)) return;
       busy = false;
       sendBtn.disabled = false;
       sendBtn.textContent = "发送";
@@ -257,7 +321,7 @@
       if (e && e.code === "INVALID_INPUT") {
         addBubble("面试官", "面试官", "刚才那次回答我收到了，我们继续下一题。", true);
         window.API.getQuestion(sid).then(function (q) {
-          renderQuestion(q);
+          if (!handleQuestion(q)) return;
         }).catch(function () {
           addBubble("面试官", "面试官", "题目没拉到，请刷新页面继续。", true);
         });
@@ -299,7 +363,7 @@
       retryBtn.textContent = "重试中…";
       window.API.getQuestion(sid).then(function (q) {
         row.parentNode.removeChild(row);
-        renderQuestion(q);
+        if (!handleQuestion(q)) return;
         busy = false;
         sendBtn.disabled = false;
         sendBtn.textContent = "发送";
@@ -404,7 +468,7 @@
     }
 
     window.API.getQuestion(sid).then(function (q) {
-      renderQuestion(q);
+      handleQuestion(q);
     }).catch(function (e) {
       addBubble("interviewer", "面试官", "题目加载失败：" + e.message, true);
     });

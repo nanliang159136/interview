@@ -198,3 +198,21 @@
 
 - 不要再通过匹配 `feedback` 文案判断是否降级；
 - 详细字段说明与兜底铁律见 `AGENTS.md` 第 2 节 ⑤。
+
+---
+
+## 补充：题目视图新增 `finished` 字段（2026-12-21）
+
+> `GET /api/session/{session_id}/question` 的响应新增一个布尔字段 `finished`，已有 7 个字段不变。
+
+```json
+{ "qid": "JB-T-001", "question": "HashMap 与 ConcurrentHashMap 的区别？",
+  "type": "技术知识", "round": 1, "is_follow_up": false, "index": 1, "total": 8,
+  "finished": false }
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `finished` | boolean | `true` = 该会话已结束（报告已生成/答满 8 题/手动结束），当前题不再可作答。前端收到 `true` 时不再渲染旧题，应提示"本次面试已结束"并给「查看评估报告」/「返回首页」入口（见 `frontend/js/interview.js` `handleQuestion`/`showSessionFinished`）；旧版后端无该字段时按 `false` 处理。 |
+
+- 配合 `frontend/interview.js` 的计时持久化：开始时间按 `sid` 存在 `localStorage`（键 `aiInterview:startAt:<sid>`），刷新同一会话计时不归零。
