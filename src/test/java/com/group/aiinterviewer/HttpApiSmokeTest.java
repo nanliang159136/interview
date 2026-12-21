@@ -191,6 +191,19 @@ class HttpApiSmokeTest {
     }
 
     @Test
+    @DisplayName("会话结束后再查题目 → finished=true（前端据此不再渲染旧题，TC-008）")
+    void questionMarksFinishedAfterSessionEnds() throws Exception {
+        String sessionId = createSession();
+        JsonNode before = ok(get("/api/session/" + sessionId + "/question"));
+        assertFalse(before.get("finished").asBoolean(), "进行中的会话 finished 必须是 false");
+
+        ok(post("/api/session/" + sessionId + "/finish"));
+
+        JsonNode after = ok(get("/api/session/" + sessionId + "/question"));
+        assertTrue(after.get("finished").asBoolean(), "已结束的会话必须返回 finished=true");
+    }
+
+    @Test
     @DisplayName("GET /api/session/不存在的id/question → 404 SESSION_NOT_FOUND")
     void questionOfUnknownSessionIs404() throws Exception {
         assertError(get("/api/session/nonexistent/question"), 404, "SESSION_NOT_FOUND");

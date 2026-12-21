@@ -97,7 +97,10 @@ class InterviewServiceTest {
         assertEquals(InterviewService.NEXT_QUESTION, decision.next());
         assertTrue(decision.abandoned());
         assertTrue(session.getAnswers().get(0).isAbandoned());
-        assertFalse(session.getAnswers().get(0).getFeedback().isBlank());
+        String feedback = session.getAnswers().get(0).getFeedback();
+        assertFalse(feedback.isBlank());
+        assertTrue(feedback.contains("方向想一想"), "放弃作答要给引导而不是只换题，实际=" + feedback);
+        assertTrue(feedback.contains("换一道题继续"), "引导后要说明换题，实际=" + feedback);
     }
 
     @Test
