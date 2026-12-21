@@ -4,7 +4,7 @@ position: web-frontend
 topic: 框架原理
 tags: [框架原理, Vue, React, 响应式]
 difficulty: 2
-source: 牛客面经整理 + 官方文档
+source: 团队整理（AI 辅助起草 + 人工校对），参考牛客高频考点与官方文档
 ---
 
 ## 核心概念

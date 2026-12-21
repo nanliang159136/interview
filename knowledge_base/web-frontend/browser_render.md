@@ -4,7 +4,7 @@ position: web-frontend
 topic: 浏览器渲染
 tags: [浏览器渲染, 重排重绘, 性能]
 difficulty: 2
-source: 牛客面经整理 + 官方文档
+source: 团队整理（AI 辅助起草 + 人工校对），参考牛客高频考点与官方文档
 ---
 
 ## 核心概念

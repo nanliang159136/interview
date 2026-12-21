@@ -225,7 +225,7 @@ position: java-backend
 topic: Redis
 tags: [缓存, 穿透, 雪崩]
 difficulty: 2
-source: 牛客面经整理 + 官方文档
+source: 团队整理（AI 辅助起草 + 人工校对），参考牛客高频考点与官方文档
 ---
 
 # Redis 缓存设计

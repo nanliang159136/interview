@@ -4,7 +4,7 @@ position: web-frontend
 topic: HTTP 与缓存
 tags: [网络与缓存, HTTP, 缓存]
 difficulty: 2
-source: 牛客面经整理 + 官方文档
+source: 团队整理（AI 辅助起草 + 人工校对），参考牛客高频考点与官方文档
 ---
 
 ## 核心概念
