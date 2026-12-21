@@ -503,7 +503,7 @@ public class InterviewService {
         if (isAbandon(answerText)) {
             log.info("规则命中：abandon，跳过模型（回答：{}）", abbreviate(answerText, 40));
             record.setAbandoned(true);
-            record.setFeedback("看到这道题你没有展开，我们换一道继续。");
+            record.setFeedback(buildAbandonFeedback(question));
             return new Decision(NEXT_QUESTION, true, record.getFeedback(), null);
         }
 
@@ -574,6 +574,24 @@ public class InterviewService {
     boolean allowFollowUpByChance(int followUpCount) {
         double rate = followUpCount <= 0 ? FIRST_FOLLOW_UP_RATE : SECOND_FOLLOW_UP_RATE;
         return randomRoll.getAsDouble() < rate;
+    }
+
+    /**
+     * 学生整句说“不知道 / 不会 / 跳过”时的收尾点评：先给一句可操作的引导，再换题。
+     *
+     * <p>为什么不再只说“看到这道题你没有展开，我们换一道继续”：那样等于把题扔掉什么也没教。
+     * 现在从本题第一个要点里拆出一个方向，告诉学生“可以从哪儿想”，再换下一题
+     * （放弃判定、题数配额和评分标记都保持不变）。</p>
+     *
+     * @param question 当前题（可能为空）
+     * @return 非空中文点评
+     */
+    private static String buildAbandonFeedback(Question question) {
+        if (question != null && question.keyPoints() != null && !question.keyPoints().isEmpty()) {
+            String hint = abbreviate(question.keyPoints().get(0), 16);
+            return "没关系，这题可以从「" + hint + "」这个方向想一想。我们换一道题继续。";
+        }
+        return "没关系，先抓住题目里的关键词说出你的理解就可以。我们换一道题继续。";
     }
 
     /**
@@ -1050,7 +1068,8 @@ public class InterviewService {
                 round,
                 isFollowUp,
                 currentIndex(session),
-                totalQuestions);
+                totalQuestions,
+                session.isFinished());
     }
 
     /**
@@ -1301,7 +1320,7 @@ public class InterviewService {
      * @param index     第几题（从 1 开始）
      * @param total     总题数
      */
-    @JsonPropertyOrder({"qid", "question", "type", "round", "is_follow_up", "index", "total"})
+    @JsonPropertyOrder({"qid", "question", "type", "round", "is_follow_up", "index", "total", "finished"})
     public record QuestionView(
             String qid,
             String question,
@@ -1309,7 +1328,14 @@ public class InterviewService {
             int round,
             @JsonProperty("is_follow_up") boolean followUp,
             int index,
-            int total) {
+            int total,
+            boolean finished) {
+
+        /** 兼容原本的 7 参构造：默认会话未结束。 */
+        public QuestionView(String qid, String question, String type, int round,
+                            boolean followUp, int index, int total) {
+            this(qid, question, type, round, followUp, index, total, false);
+        }
     }
 
     /**

@@ -96,9 +96,11 @@
 
 ```json
 { "qid": "JB-T-001", "question": "HashMap 与 ConcurrentHashMap 的区别？",
-  "type": "技术知识", "round": 1, "is_follow_up": false, "index": 1, "total": 8 }
+  "type": "技术知识", "round": 1, "is_follow_up": false, "index": 1, "total": 8,
+  "finished": false }
 ```
 > `round` = 本题（含追问）作答轮次；`index/total` 用于前端进度条。
+> `finished`（2026-12-21 新增，布尔）：会话已结束时为 `true`（报告已生成/答满 8 题/手动结束）。前端拿到 `true` 时不要再渲染旧题，应提示"本次面试已结束"并给查看报告/返回首页入口（`frontend/js/interview.js` 的 `handleQuestion`/`showSessionFinished`）；旧版后端无该字段时按 `false` 处理。
 
 **⑤ `POST /api/session/{session_id}/answer`** —— 提交答案
 
@@ -223,7 +225,7 @@ position: java-backend
 topic: Redis
 tags: [缓存, 穿透, 雪崩]
 difficulty: 2
-source: 牛客面经整理 + 官方文档
+source: 团队整理（AI 辅助起草 + 人工校对），参考牛客高频考点与官方文档
 ---
 
 # Redis 缓存设计

@@ -4,7 +4,7 @@ position: web-frontend
 topic: 跨域与安全
 tags: [跨域, 安全, CORS]
 difficulty: 2
-source: 牛客面经整理 + 官方文档
+source: 团队整理（AI 辅助起草 + 人工校对），参考牛客高频考点与官方文档
 ---
 
 ## 核心概念

@@ -4,7 +4,7 @@ position: qa-test
 topic: 缺陷与流程
 tags: [回归测试, 发布门禁, 质量门禁]
 difficulty: 2
-source: 牛客面经整理 + 官方文档
+source: 团队整理（AI 辅助起草 + 人工校对），参考牛客高频考点与官方文档
 ---
 
 ## 核心概念

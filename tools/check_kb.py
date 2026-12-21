@@ -59,8 +59,9 @@ def check(role, name, path):
     title = fields.get("title", "")
     if not title or re.match(r"^[a-zA-Z0-9_\-]+$", title):
         errors.append("%s title 应为中文可读标题" % tag)
-    if "牛客面经整理" not in fields.get("source", ""):
-        errors.append("%s source 标注不规范" % tag)
+    # source 口径：如实标注为团队整理（AI 辅助起草 + 人工校对），不写成抓取/搬运
+    if "团队整理" not in fields.get("source", ""):
+        errors.append("%s source 标注不规范（应注明团队整理）" % tag)
     if not re.fullmatch(r"\[[^\]]+\]", fields.get("tags", "")):
         errors.append("%s tags 应为简单数组写法 [a, b, c]" % tag)
     if fields.get("difficulty") not in ("1", "2", "3"):
